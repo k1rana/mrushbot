@@ -1,4 +1,0 @@
-selenium
-requests
-seleniumwire
-ua-generator

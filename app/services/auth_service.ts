@@ -56,6 +56,8 @@ export default class AuthService {
         } catch (error) {
             logger.error(`Error during authentication: ${error?.message}`);
             return false;
+        } finally {
+            page.close();
         }
         return true;
     }

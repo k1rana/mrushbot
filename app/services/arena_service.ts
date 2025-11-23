@@ -1,8 +1,6 @@
-import { inject } from "@adonisjs/core";
 import { type BrowserContext } from "playwright";
 import logger from "@adonisjs/core/services/logger";
 
-@inject()
 export default class ArenaService {
     async run(browserContext: BrowserContext): Promise<void> {
         const page = await browserContext.newPage();
@@ -57,6 +55,8 @@ export default class ArenaService {
             }
         } catch (error) {
             console.error('Error in ArenaService:', error);
+        } finally {
+            page.close();
         }
     }
 }

@@ -1,4 +1,4 @@
-import { chromium, Browser, BrowserContext } from 'playwright'
+import { chromium, Browser, BrowserContext, devices } from 'playwright'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
 import fs from 'node:fs'
@@ -66,12 +66,17 @@ export class PlaywrightService {
         let context: BrowserContext
 
         // 4. Check if cookies file exists (Resume Session)
+        const deviceKeys = Object.keys(devices);
+        const randomKey = deviceKeys[Math.floor(Math.random() * deviceKeys.length)];
+        const randomDevice = devices[randomKey];
+        logger.debug(`Using device: ${randomKey}`);
+
         if (fs.existsSync(storagePath)) {
             logger.debug(`Restoring session: ${sessionKey}`)
-            context = await browser.newContext({ storageState: storagePath })
+            context = await browser.newContext({ ...randomDevice, storageState: storagePath })
         } else {
             logger.debug(`Creating FRESH session: ${sessionKey}`)
-            context = await browser.newContext()
+            context = await browser.newContext({ ...randomDevice })
         }
 
         // 5. Save to RAM with Idle Timer

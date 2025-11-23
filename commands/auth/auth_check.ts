@@ -1,6 +1,6 @@
 import AuthService from '#services/auth_service'
 import { inject } from '@adonisjs/core'
-import { BaseCommand } from '@adonisjs/core/ace'
+import { args, BaseCommand } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 
 export default class AuthCheck extends BaseCommand {
@@ -12,29 +12,40 @@ export default class AuthCheck extends BaseCommand {
     startApp: true
   }
 
+  @args.string({ description: 'Username for authentication', required: false })
+  declare username: string
+
+  private isValid: boolean = false;
+
   @inject()
   async run(authService: AuthService) {
 
-    const username = await this.prompt.ask('Enter your username:')
+    if (!this.username) {
+      this.username = await this.prompt.ask('Enter your username:')
+    }
     const password = await this.prompt.secure('Enter your password:')
 
-    if (!username || !password) {
+    if (!this.username || !password) {
       this.logger.error('Username and password are required.')
       return
     }
 
-    const spinner = this.logger.await('Checking credentials...');
+    const spinner = this.logger.await('Checking credentials');
 
-    spinner.start()
+    spinner.start();
 
-    const isValid = await authService.checkCredentials(username, password)
+    this.isValid = await authService.checkCredentials(this.username, password)
 
     spinner.stop()
 
-    if (isValid) {
+    if (this.isValid) {
       this.logger.info('Credentials are valid.')
     } else {
       this.logger.error('Invalid credentials.')
     }
+  }
+
+  isValidCredential(): boolean {
+    return this.isValid;
   }
 }

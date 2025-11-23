@@ -1,7 +1,6 @@
-// @ts-nocheck
 import { inject } from "@adonisjs/core";
-import { chromium, devices } from "playwright";
 import { PlaywrightService } from "./playwright_service.js";
+import logger from "@adonisjs/core/services/logger";
 
 @inject()
 export default class AuthService {
@@ -19,55 +18,45 @@ export default class AuthService {
             await page.fill('input[name="name"]', username);
             await page.fill('input[name="password"]', password);
 
-            await page.evaluate(() => {
-                ``
-                const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+            const form = page.locator('form[action="/login"]');
+            const items = form.locator('input[type="checkbox"]');
 
-                for (const cb of checkboxes) {
-                    const rect = cb.getBoundingClientRect();
+            for (let i = 0; i < await items.count(); i++) {
+                const c = items.nth(i);
 
-                    // Cek: ada di layar & punya dimensi
-                    if (rect.x >= 0 && rect.x < window.innerWidth &&
-                        rect.y >= 0 && rect.y < window.innerHeight &&
-                        rect.width > 0 && rect.height > 0) {
+                if (!(await c.isVisible())) continue;
 
-                        // Double check parent tidak hidden
-                        let parent = cb.parentElement;
-                        let isHidden = false;
+                const box = await c.boundingBox();
+                if (!box) continue;
 
-                        for (let i = 0; i < 10 && parent; i++) {
-                            const style = window.getComputedStyle(parent);
-                            if (style.display === 'none' ||
-                                parseInt(style.marginLeft) < -1000 ||
-                                (style.overflow === 'hidden' && parseInt(style.height) === 0)) {
-                                isHidden = true;
-                                break;
-                            }
-                            parent = parent.parentElement;
-                        }
+                // Check if the element is out of viewport
+                // @ts-ignore
+                if (box.y + box.height < 0 || box.y > (await page.viewportSize()).height)
+                    continue;
 
-                        if (!isHidden) {
-                            cb.click();
-                            console.log('Clicked visible checkbox!');
-                            return true;
-                        }
-                    }
-                }
-                return false;
-            });
+                // Check if the element is covered by another element
+                const isCovered = await page.evaluate((el) => {
+                    const rect = el.getBoundingClientRect();
+                    const x = rect.left + rect.width / 2;
+                    const y = rect.top + rect.height / 2;
+                    // @ts-ignore
+                    const elAtPoint = document.elementFromPoint(x, y);
+                    return elAtPoint !== el && !el.contains(elAtPoint);
+                }, await c.elementHandle());
+
+                if (isCovered) continue;
+
+                await c.check();
+                break;
+            }
 
             await page.click('input[type="submit"][value="Enter"]');
-            await page.waitForSelector('a[href="/profile"]', { timeout: 10000 });
+            await page.waitForLoadState('domcontentloaded');
+            await page.waitForSelector('a[href="/profile"]', { timeout: 5000 });
         } catch (error) {
-            this.logger.error(`Error during authentication: ${error.message}`);
+            logger.error(`Error during authentication: ${error?.message}`);
             return false;
         }
         return true;
-    }
-
-    private randomUserAgent(): string {
-        const userAgents = Object.values(devices);
-        const randomIndex = Math.floor(Math.random() * userAgents.length);
-        return userAgents[randomIndex].userAgent;
     }
 }

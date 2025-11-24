@@ -2,6 +2,7 @@ import { chromium, Browser, BrowserContext, devices } from 'playwright'
 import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
 import fs from 'node:fs'
+import config from '@adonisjs/core/services/config'
 
 // Data type for active session in RAM
 interface ActiveSession {
@@ -27,8 +28,12 @@ export class PlaywrightService {
 
             logger.info('Launching Playwright Chromium...')
             this.browser = await chromium.launch({
-                headless: false,
-                args: ['--no-sandbox', '--disable-setuid-sandbox', '--blink-settings=imagesEnabled=false'],
+                headless: config.get('playwright.headless'),
+                args: [
+                    '--no-sandbox',
+                    '--disable-setuid-sandbox',
+                    '--blink-settings=imagesEnabled=false' // Disable images for performance
+                ],
             })
         }
         return this.browser
@@ -134,7 +139,10 @@ export class PlaywrightService {
      * Total Cleanup (on server shutdown)
      */
     async shutdown() {
-        logger.info('Shutting down Playwright Service...')
+        if (this.browser?.isConnected()) {
+            logger.info('Shutting down Playwright Service...')
+        }
+
         // Close all user contexts first
         for (const [_, session] of this.activeSessions) {
             clearTimeout(session.timer)

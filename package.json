@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
-    "postinstall": "npx playwright install chromium"
+    "postinstall": "pnpm exec playwright install-deps && npx playwright install chromium"
   },
   "imports": {
     "#controllers/*": "./app/controllers/*.js",

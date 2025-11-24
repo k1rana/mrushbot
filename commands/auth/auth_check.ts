@@ -1,6 +1,6 @@
 import AuthService from '#services/auth_service'
 import { inject } from '@adonisjs/core'
-import { args, BaseCommand } from '@adonisjs/core/ace'
+import { args, BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 
 export default class AuthCheck extends BaseCommand {
@@ -12,8 +12,11 @@ export default class AuthCheck extends BaseCommand {
     startApp: true
   }
 
-  @args.string({ description: 'Username for authentication', required: false })
+  @flags.string({ description: 'Username for authentication', required: false })
   declare username: string
+
+  @flags.string({ description: 'Pasword for authentication', required: false })
+  declare password: string
 
   private isValid: boolean = false;
 
@@ -23,9 +26,12 @@ export default class AuthCheck extends BaseCommand {
     if (!this.username) {
       this.username = await this.prompt.ask('Enter your username:')
     }
-    const password = await this.prompt.secure('Enter your password:')
 
-    if (!this.username || !password) {
+    if (!this.password) {
+      this.password = await this.prompt.secure('Enter your password:')
+    }
+
+    if (!this.username || !this.password) {
       this.logger.error('Username and password are required.')
       return
     }
@@ -34,7 +40,7 @@ export default class AuthCheck extends BaseCommand {
 
     spinner.start();
 
-    this.isValid = await authService.checkCredentials(this.username, password)
+    this.isValid = await authService.checkCredentials(this.username, this.password)
 
     spinner.stop()
 

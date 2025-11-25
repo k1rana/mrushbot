@@ -1,4 +1,4 @@
-import { PlaywrightService } from '#services/playwright_service'
+import PlaywrightService from '#services/playwright_service'
 import type { ApplicationService } from '@adonisjs/core/types'
 
 export default class PlaywrightProvider {

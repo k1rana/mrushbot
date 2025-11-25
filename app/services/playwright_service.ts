@@ -10,7 +10,7 @@ interface ActiveSession {
     timer: NodeJS.Timeout
 }
 
-export class PlaywrightService {
+export default class PlaywrightService {
     private browser: Browser | null = null
 
     // Map to track logged-in users

@@ -4,7 +4,7 @@ import { BaseCommand } from "@adonisjs/core/ace"
 import ace from "@adonisjs/core/services/ace"
 import { CommandOptions } from "@adonisjs/core/types/ace"
 import AuthCheck from "../auth/auth_check.js"
-import { PlaywrightService } from "#services/playwright_service"
+import PlaywrightService from "#services/playwright_service"
 
 export default class DoArena extends BaseCommand {
 

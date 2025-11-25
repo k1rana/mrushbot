@@ -1,5 +1,5 @@
 import { inject } from "@adonisjs/core";
-import { PlaywrightService } from "./playwright_service.js";
+import PlaywrightService from "./playwright_service.js";
 import logger from "@adonisjs/core/services/logger";
 
 @inject()

@@ -7,6 +7,7 @@ import ace from '@adonisjs/core/services/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import AuthCheck from '../auth/auth_check.js'
 import { PlaywrightService } from '#services/playwright_service'
+import RaidService from '#services/raid_service'
 
 export default class AutomationRun extends BaseCommand {
   static commandName = 'automation:run'
@@ -19,9 +20,10 @@ export default class AutomationRun extends BaseCommand {
   @inject()
   async run(
     accountService: AccountService,
+    playwrightService: PlaywrightService,
     arenaService: ArenaService,
     lairService: LairService,
-    playwrightService: PlaywrightService
+    raidService: RaidService
   ) {
     const accounts = (await accountService.list()).map((acc) => ({
       username: acc.username,
@@ -44,7 +46,8 @@ export default class AutomationRun extends BaseCommand {
       const context = await playwrightService.getContext('mrush.net', authCheck.username)
 
       await arenaService.run(context);
-      await lairService.run(context)
+      await lairService.run(context);
+      await raidService.run(context);
     }
   }
 }

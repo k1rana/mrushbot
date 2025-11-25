@@ -1,9 +1,9 @@
 {
-  "name": "js",
+  "name": "mrushbot-pro",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "proprietary",
   "scripts": {
     "start": "node bin/server.js",
     "build": "node ace build",
@@ -27,6 +27,7 @@
     "#providers/*": "./providers/*.js",
     "#policies/*": "./app/policies/*.js",
     "#abilities/*": "./app/abilities/*.js",
+    "#types/*": "./app/types/*.js",
     "#database/*": "./database/*.js",
     "#start/*": "./start/*.js",
     "#tests/*": "./tests/*.js",

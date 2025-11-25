@@ -1,13 +1,15 @@
-import AccountService from '#services/account_service'
-import ArenaService from '#services/arena_service'
-import LairService from '#services/lair_service'
 import { inject } from '@adonisjs/core'
 import { BaseCommand } from '@adonisjs/core/ace'
 import ace from '@adonisjs/core/services/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import AuthCheck from '../auth/auth_check.js'
 import { PlaywrightService } from '#services/playwright_service'
+
+import AccountService from '#services/account_service'
+import ArenaService from '#services/arena_service'
+import LairService from '#services/lair_service'
 import RaidService from '#services/raid_service'
+import InventoryService from '#services/inventory_service'
 
 export default class AutomationRun extends BaseCommand {
   static commandName = 'automation:run'
@@ -23,7 +25,8 @@ export default class AutomationRun extends BaseCommand {
     playwrightService: PlaywrightService,
     arenaService: ArenaService,
     lairService: LairService,
-    raidService: RaidService
+    raidService: RaidService,
+    InventoryService: InventoryService
   ) {
     const accounts = (await accountService.list()).map((acc) => ({
       username: acc.username,
@@ -45,9 +48,13 @@ export default class AutomationRun extends BaseCommand {
       }
       const context = await playwrightService.getContext('mrush.net', authCheck.username)
 
+      this.logger.info(`Starting automation for ${authCheck.username}`)
       await arenaService.run(context);
       await lairService.run(context);
       await raidService.run(context);
+      await InventoryService.run(context);
+
+      this.logger.info(`Finished automation for ${authCheck.username}`)
     }
   }
 }

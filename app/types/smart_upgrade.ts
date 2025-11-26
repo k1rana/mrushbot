@@ -19,3 +19,11 @@ export interface SharpenInfo {
     cost: number;
     currency: 'gold' | 'silver';
 }
+
+export interface AmuletInfo {
+    currentLevel: number;
+    expBonusGain: number;
+    silverBonusGain: number;
+    statGain: number;
+    price: number;
+}

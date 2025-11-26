@@ -1,6 +1,6 @@
 import EfficiencyCalculator from "#services/utils/efficiency_calculator";
 import ExtractorService from "#services/utils/extractor_service";
-import { BaseSmartUpgrade } from "#types/intefaces/base_smart_upgrade";
+import { BaseSmartUpgrade } from "#types/interfaces/base_smart_upgrade";
 import { AmuletInfo, type EfficiencyInfo } from "#types/smart_upgrade";
 import { inject } from "@adonisjs/core";
 import logger from "@adonisjs/core/services/logger";

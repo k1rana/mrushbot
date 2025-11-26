@@ -1,6 +1,6 @@
 import EfficiencyCalculator from "#services/utils/efficiency_calculator";
 import ExtractorService from "#services/utils/extractor_service";
-import { BaseSmartUpgrade } from "#types/intefaces/base_smart_upgrade";
+import { BaseSmartUpgrade } from "#types/interfaces/base_smart_upgrade";
 import { EfficiencyInfo, SharpenInfo } from "#types/smart_upgrade";
 import { inject } from "@adonisjs/core";
 import logger from "@adonisjs/core/services/logger";
@@ -72,7 +72,7 @@ export default class SharpenService implements BaseSmartUpgrade {
 
         for (const option of sharpenOptions) {
             const { itemId, cost, currency } = option;
-            const gain = 2 * 3 // static gain: 2 point per attribute
+            const gain = 2 * 3; // static gain: 2 point per attribute
 
             let value = cost;
             let isExceedThreshold = this.efficiencyCalc.isExceedThreshold(

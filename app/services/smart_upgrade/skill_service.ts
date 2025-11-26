@@ -1,9 +1,10 @@
 import EfficiencyCalculator from "#services/utils/efficiency_calculator";
 import ExtractorService from "#services/utils/extractor_service";
-import { BaseSmartUpgrade } from "#types/intefaces/base_smart_upgrade";
+import { BaseSmartUpgrade } from "#types/interfaces/base_smart_upgrade";
 import { EfficiencyInfo, SkillInfo } from "#types/smart_upgrade";
 import { inject } from "@adonisjs/core";
-import { BrowserContext, Page } from "playwright/test";
+import logger from "@adonisjs/core/services/logger";
+import { BrowserContext, Page } from "playwright";
 
 @inject()
 export default class SkillService implements BaseSmartUpgrade {
@@ -35,7 +36,7 @@ export default class SkillService implements BaseSmartUpgrade {
 
                 const isExceedThreshold = this.efficiencyCalc.isExceedThreshold(
                     currency === 'gold' ? this.THRESHOLD_RATE.gold : this.THRESHOLD_RATE.silver,
-                    meta.gold,
+                    currency === 'gold' ? meta.gold : meta.silver,
                     cost
                 );
 
@@ -49,7 +50,7 @@ export default class SkillService implements BaseSmartUpgrade {
         } catch (error) {
             throw error;
         } finally {
-            page.close();
+            await page.close();
         }
 
         return efficiencyInfos;
@@ -67,7 +68,7 @@ export default class SkillService implements BaseSmartUpgrade {
         if (await button.isVisible()) {
             await button.click();
         } else {
-            console.warn(`Upgrade button for '${name}' not found. (Possible reasons: Max level, insufficient gold, or wrong name)`);
+            logger.warn(`Upgrade button for '${name}' not found. (Possible reasons: Max level, insufficient gold, or wrong name)`);
         }
     }
 

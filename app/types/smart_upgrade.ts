@@ -27,3 +27,10 @@ export interface AmuletInfo {
     statGain: number;
     price: number;
 }
+
+export interface SkillInfo {
+    name: string;
+    currentLevel: number;
+    currency: string;
+    cost: number;
+}

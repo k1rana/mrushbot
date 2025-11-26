@@ -1,19 +1,22 @@
 import EfficiencyCalculator from "#services/utils/efficiency_calculator";
 import ExtractorService from "#services/utils/extractor_service";
+import { BaseSmartUpgrade } from "#types/intefaces/base_smart_upgrade";
 import { EfficiencyInfo, TrainingInfo } from "#types/smart_upgrade";
 import { inject } from "@adonisjs/core";
 import logger from "@adonisjs/core/services/logger";
 import { BrowserContext, Page } from "playwright";
 
 @inject()
-export default class TrainingService {
+export default class TrainingService implements BaseSmartUpgrade {
     constructor(
         private efficiencyCalc: EfficiencyCalculator,
         private readonly extractorService: ExtractorService
     ) { }
 
-    private readonly GOLD_THRESHOLD_RATE = 0.3;
-    private readonly SILVER_THRESHOLD_RATE = 0.5;
+    private readonly THRESHOLD_RATE = {
+        gold: 0.3,
+        silver: 0.5
+    } as const;
 
     async calculateEfficiencyRate(context: BrowserContext): Promise<EfficiencyInfo[]> {
         const page = await context.newPage();
@@ -21,32 +24,22 @@ export default class TrainingService {
         page.goto("https://mrush.net/train");
 
         const efficiencyData: EfficiencyInfo[] = [];
-        const [level, gold, silver] = await Promise.all([
-            this.extractorService.getLevel(page),
-            this.extractorService.getGold(page),
-            this.extractorService.getSilver(page)
-        ]);
+        const { level, gold, silver } = await this.extractorService.extractMeta(page);
 
         const trainingOptions = await this.extractTrainingOptions(page);
 
         for (const option of trainingOptions) {
             const { attribute, price, currency } = option;
 
-            let isExceedThreshold = false;
-            let normalizedPrice = 0;
+            let isExceedThreshold = this.efficiencyCalc.isExceedThreshold(
+                this.THRESHOLD_RATE[currency],
+                currency === 'gold' ? gold : silver,
+                price
+            );
+            let normalizedPrice = price;
 
             if (currency === 'gold') {
-
-                // Check if price exceeds threshold (30% of available gold)
-                const goldThreshold = gold * this.GOLD_THRESHOLD_RATE;
-                isExceedThreshold = price > goldThreshold;
                 normalizedPrice = this.efficiencyCalc.calcGoldValue(level, price);
-            } else {
-
-                // Check if price exceeds threshold (50% of available silver)
-                const silverThreshold = silver * this.SILVER_THRESHOLD_RATE;
-                isExceedThreshold = price > silverThreshold;
-                normalizedPrice = price;
             }
 
             const efficiencyRate = this.efficiencyCalc.calculate(

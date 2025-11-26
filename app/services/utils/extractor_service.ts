@@ -105,4 +105,13 @@ export default class ExtractorService {
 
         throw new Error('Unable to extract silver from page');
     }
+
+    async extractMeta(page: Page): Promise<{ level: number; gold: number; silver: number }> {
+        const [level, gold, silver] = await Promise.all([
+            this.getLevel(page),
+            this.getGold(page),
+            this.getSilver(page),
+        ]);
+        return { level, gold, silver };
+    }
 }

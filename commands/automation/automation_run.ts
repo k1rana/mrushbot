@@ -11,6 +11,7 @@ import LairService from '#services/lair_service'
 import RaidService from '#services/raid_service'
 import InventoryService from '#services/inventory_service'
 import TaskService from '#services/task_service'
+import SmartUpgradeService from '#services/smart_upgrade/smart_upgrade_service'
 
 export default class AutomationRun extends BaseCommand {
   static commandName = 'automation:run'
@@ -27,8 +28,9 @@ export default class AutomationRun extends BaseCommand {
     arenaService: ArenaService,
     lairService: LairService,
     raidService: RaidService,
-    InventoryService: InventoryService,
-    taskService: TaskService
+    inventoryService: InventoryService,
+    taskService: TaskService,
+    smartUpgrade: SmartUpgradeService
   ) {
     const accounts = (await accountService.list()).map((acc) => ({
       username: acc.username,
@@ -54,8 +56,9 @@ export default class AutomationRun extends BaseCommand {
       await arenaService.run(context);
       await lairService.run(context);
       await raidService.run(context);
-      await InventoryService.run(context);
+      await inventoryService.run(context);
       await taskService.run(context);
+      await smartUpgrade.runUntilComplete(context);
 
       this.logger.info(`Finished automation for ${authCheck.username}`)
     }

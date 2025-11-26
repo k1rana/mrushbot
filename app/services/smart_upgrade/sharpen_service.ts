@@ -3,6 +3,7 @@ import ExtractorService from "#services/utils/extractor_service";
 import { BaseSmartUpgrade } from "#types/intefaces/base_smart_upgrade";
 import { EfficiencyInfo, SharpenInfo } from "#types/smart_upgrade";
 import { inject } from "@adonisjs/core";
+import logger from "@adonisjs/core/services/logger";
 import { BrowserContext, Page } from "playwright";
 
 @inject()
@@ -16,6 +17,50 @@ export default class SharpenService implements BaseSmartUpgrade {
         private readonly efficiencyCalc: EfficiencyCalculator,
         private readonly extractorService: ExtractorService
     ) { }
+
+    async upgrade(itemId: string, page: Page): Promise<void> {
+        try {
+            await page.goto("https://mrush.net/item/blacksmith");
+            // Find all item containers
+            const itemContainers = await page.locator('.bdr.cnr.bg_blue.mb2').all()
+
+            for (const container of itemContainers) {
+                // Find the upgrade button for this container
+                const upgradeButton = container.locator('xpath=following-sibling::div[1]//a[contains(@href, "/item/grind?id=")]').first()
+
+                // Check if button exists
+                const buttonCount = await upgradeButton.count()
+                if (buttonCount === 0) continue
+
+                // Extract itemId from the upgrade button link
+                const href = await upgradeButton.getAttribute('href')
+                const itemIdMatch = href?.match(/id=(\d+)/)
+                if (!itemIdMatch) continue
+
+                const foundItemId = itemIdMatch[1]
+
+                // Normalize both to string for comparison
+                const normalizedFoundId = String(foundItemId)
+                const normalizedItemId = String(itemId)
+
+                // Check if this is the item we're looking for
+                if (normalizedFoundId === normalizedItemId) {
+                    // Click the sharpen button
+                    await upgradeButton.click()
+
+                    // Wait for navigation or page update
+                    await page.waitForLoadState('networkidle')
+
+                }
+            }
+
+            // Item not found
+            logger.warn(`Item with ID ${itemId} not found`)
+        } catch (e) {
+            logger.error(`Error sharpening item ${itemId}:`, e)
+        }
+    }
+
     async calculateEfficiencyRate(context: BrowserContext): Promise<EfficiencyInfo[]> {
         const page = await context.newPage();
         await page.goto("https://mrush.net/item/blacksmith");

@@ -12,3 +12,10 @@ export interface TrainingInfo {
     maxLevel: number;
     bonus: number;         // the +12, +3, etc.
 }
+
+export interface SharpenInfo {
+    itemId: string;
+    currentLevel: number;
+    cost: number;
+    currency: 'gold' | 'silver';
+}

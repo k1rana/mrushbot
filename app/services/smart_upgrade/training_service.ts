@@ -2,7 +2,6 @@ import EfficiencyCalculator from "#services/utils/efficiency_calculator";
 import ExtractorService from "#services/utils/extractor_service";
 import { EfficiencyInfo, TrainingInfo } from "#types/smart_upgrade";
 import { inject } from "@adonisjs/core";
-import logger from "@adonisjs/core/services/logger";
 import { Page } from "playwright";
 
 @inject()
@@ -28,7 +27,7 @@ export default class TrainingService {
         const trainingOptions = await this.extractTrainingOptions(page);
 
         for (const option of trainingOptions) {
-            const { attribute, price, currency, bonus } = option;
+            const { attribute, price, currency } = option;
 
             let isExceedThreshold = false;
             let normalizedPrice = 0;
@@ -38,7 +37,7 @@ export default class TrainingService {
                 // Check if price exceeds threshold (30% of available gold)
                 const goldThreshold = gold * this.GOLD_THRESHOLD_RATE;
                 isExceedThreshold = price > goldThreshold;
-                normalizedPrice = this.efficiencyCalc.normalizeGoldPrice(level, price);
+                normalizedPrice = this.efficiencyCalc.calcGoldValue(level, price);
             } else {
 
                 // Check if price exceeds threshold (50% of available silver)
@@ -47,8 +46,11 @@ export default class TrainingService {
                 normalizedPrice = price;
             }
 
-            const efficiencyRate = this.efficiencyCalc.calculate(bonus, normalizedPrice)
-            logger.info(`Training - Attribute: ${attribute}, Bonus: ${bonus}, Price: ${price} ${currency}, Normalized Price: ${normalizedPrice}, Efficiency Rate: ${efficiencyRate.toFixed(4)}, Exceed Threshold: ${isExceedThreshold}`);
+            const efficiencyRate = this.efficiencyCalc.calculate(
+                3, // bonus gain fixed at 3
+                normalizedPrice
+            );
+
             efficiencyData.push({
                 param: `train:${attribute}`,
                 efficiencyRate,
@@ -72,9 +74,21 @@ export default class TrainingService {
             const attribute = attributeMatch ? attributeMatch[1] : '';
 
             // Extract bonus value (e.g., "+12" or "+3")
-            const bonusText = await section.locator('.darkgreen_link.font_15, .font_15').textContent();
-            const bonusMatch = bonusText?.match(/\+(\d+)/);
-            const bonus = bonusMatch ? parseInt(bonusMatch[1], 10) : 0;
+            // Note: If level is 0, bonus text might not be present or different
+            let bonus = 0;
+            try {
+                const bonusLocator = section.locator('.darkgreen_link.font_15, .font_15');
+                if (await bonusLocator.count() > 0) {
+                    const bonusText = await bonusLocator.textContent();
+                    const bonusMatch = bonusText?.match(/\+(\d+)/);
+                    bonus = bonusMatch ? parseInt(bonusMatch[1], 10) : 0;
+                } else {
+                    // Fallback for level 0 or when bonus is not explicitly shown with + sign
+                    bonus = 0;
+                }
+            } catch (e) {
+                bonus = 0; // Default fallback
+            }
 
             // Extract level info (e.g., "Level: 4 of 200")
             const levelText = await section.locator('.lorange').textContent();

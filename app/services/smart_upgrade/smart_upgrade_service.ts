@@ -12,12 +12,10 @@ export default class SmartUpgradeService {
     }
 
     async run(context: BrowserContext): Promise<void> {
-        const page = await context.newPage();
-
         const [
             trainMeta
         ] = await Promise.all([
-            this.trainingService.calculateEfficiencyRate(page)
+            this.trainingService.calculateEfficiencyRate(context)
         ]);
 
         const allMeta = [

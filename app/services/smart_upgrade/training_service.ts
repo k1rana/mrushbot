@@ -2,7 +2,8 @@ import EfficiencyCalculator from "#services/utils/efficiency_calculator";
 import ExtractorService from "#services/utils/extractor_service";
 import { EfficiencyInfo, TrainingInfo } from "#types/smart_upgrade";
 import { inject } from "@adonisjs/core";
-import { Page } from "playwright";
+import logger from "@adonisjs/core/services/logger";
+import { BrowserContext, Page } from "playwright";
 
 @inject()
 export default class TrainingService {
@@ -14,7 +15,9 @@ export default class TrainingService {
     private readonly GOLD_THRESHOLD_RATE = 0.3;
     private readonly SILVER_THRESHOLD_RATE = 0.5;
 
-    async calculateEfficiencyRate(page: Page): Promise<EfficiencyInfo[]> {
+    async calculateEfficiencyRate(context: BrowserContext): Promise<EfficiencyInfo[]> {
+        const page = await context.newPage();
+
         page.goto("https://mrush.net/train");
 
         const efficiencyData: EfficiencyInfo[] = [];
@@ -59,6 +62,29 @@ export default class TrainingService {
         }
 
         return efficiencyData;
+    }
+
+    async upgrade(attribute: string, page: Page): Promise<void> {
+        await page.goto("https://mrush.net/train");
+
+        // Find the section for the specific attribute
+        const trainingSections = await page.locator('.bdr.bg_green').all();
+
+        for (const section of trainingSections) {
+            const imgSrc = await section.locator('img.item_icon').getAttribute('src');
+            if (imgSrc && imgSrc.includes(`train/${attribute}.png`)) {
+                // Found the section, now find the train button
+                const trainButton = section.locator('xpath=following-sibling::div[contains(@class, "cntr")][1]//a[contains(@class, "ubtn")]').first();
+
+                if (await trainButton.count() > 0) {
+                    await trainButton.click();
+                    logger.info(`Upgraded attribute: ${attribute}`);
+                    return;
+                }
+            }
+        }
+
+        logger.warn(`Could not find upgrade button for attribute: ${attribute}`);
     }
 
     async extractTrainingOptions(page: Page): Promise<TrainingInfo[]> {

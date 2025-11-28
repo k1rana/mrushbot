@@ -47,7 +47,8 @@ export default defineConfig({
       environment: ['repl', 'test'],
     },
     () => import('@adonisjs/lucid/database_provider'),
-    () => import('#providers/playwright_provider')
+    () => import('#providers/playwright_provider'),
+    () => import('@adonisjs/redis/redis_provider')
   ],
 
   /*

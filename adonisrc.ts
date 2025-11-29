@@ -28,6 +28,7 @@ export default defineConfig({
   commands: [
     () => import('@adonisjs/core/commands'),
     () => import('@adonisjs/lucid/commands'),
+    () => import('@adonisjs/cache/commands')
   ],
 
   /*
@@ -48,7 +49,8 @@ export default defineConfig({
     },
     () => import('@adonisjs/lucid/database_provider'),
     () => import('#providers/playwright_provider'),
-    () => import('@adonisjs/redis/redis_provider')
+    () => import('@adonisjs/redis/redis_provider'),
+    () => import('@adonisjs/cache/cache_provider')
   ],
 
   /*

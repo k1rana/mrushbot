@@ -9,6 +9,7 @@ export const proxyConfig = {
         url: 'https://api.ipify.org?format=json', // URL to check proxy against
         timeout: env.get("PROXY_VALIDATION_TIMEOUT", 5000), // 5 seconds
         retries: 1,
+        concurrency: 10, // Number of concurrent proxy checks
     },
 
     // Rotation settings
@@ -22,11 +23,21 @@ export const proxyConfig = {
         threshold: env.get('PROXY_ROTATION_THRESHOLD', 5),
     },
 
+    // Filtering settings
+    filters: {
+        only: env.get('PROXY_SCHEME_ONLY', '').split(',').filter(Boolean).map(s => s.trim().toLowerCase()),
+        except: env.get('PROXY_SCHEME_EXCEPT', 'socks4').split(',').filter(Boolean).map(s => s.trim().toLowerCase()),
+    },
+
     // Drivers configuration
     drivers: {
         static: {
             // Format: "protocol://user:pass@host:port" or "host:port"
             list: env.get('PROXY_STATIC_LIST', '').split(',').filter(Boolean),
+        },
+        proxifly: {
+            url: 'https://raw.githubusercontent.com/proxifly/free-proxy-list/refs/heads/main/proxies/all/data.txt',
+            cacheDuration: 60 * 12, // 12 hours in minutes
         },
     },
 }

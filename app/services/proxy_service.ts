@@ -1,6 +1,7 @@
 import { ProxyDriver, ProxyConfig } from '#types/proxy'
 import { proxyConfig } from '#config/proxy'
 import StaticProxyDriver from './proxy/drivers/static_driver.js'
+import ProxiflyDriver from './proxy/drivers/proxifly_driver.js'
 import logger from '@adonisjs/core/services/logger'
 import cache from '@adonisjs/cache/services/main'
 import { request } from 'playwright'
@@ -11,6 +12,9 @@ export default class ProxyService {
     constructor() {
         // Initialize driver based on config
         switch (proxyConfig.driver) {
+            case 'proxifly':
+                this.driver = new ProxiflyDriver()
+                break
             case 'static':
             default:
                 this.driver = new StaticProxyDriver()
@@ -32,8 +36,15 @@ export default class ProxyService {
             return undefined
         }
 
+        // 0. Filter by Scheme (Only/Except)
+        const filteredProxies = this.filterByScheme(allProxies)
+        if (filteredProxies.length === 0) {
+            logger.warn('No proxies matched the scheme filter.')
+            return undefined
+        }
+
         // 1. Filter out blacklisted proxies
-        const availableProxies = await this.filterBlacklisted(allProxies)
+        const availableProxies = await this.filterBlacklisted(filteredProxies)
 
         if (availableProxies.length === 0) {
             logger.warn('All proxies are currently blacklisted.')
@@ -67,24 +78,46 @@ export default class ProxyService {
             [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
         }
 
-        // 3. Pick a candidate and validate
-        // We try candidates one by one until we find a working one
-        for (const proxy of candidates) {
-            const isValid = await this.checkProxy(proxy)
+        // 3. Pick a candidate and validate (Optimized with Concurrency)
+        const concurrency = proxyConfig.validation.concurrency || 10
 
-            if (isValid) {
+        for (let i = 0; i < candidates.length; i += concurrency) {
+            const batch = candidates.slice(i, i + concurrency)
+
+            try {
+                // Race for the first valid proxy in the batch
+                // We wrap checkProxy to reject on failure so Promise.any works
+                const validProxy = await Promise.any(batch.map(p => this.checkProxyOrReject(p)))
+
                 if (useStrictRotation) {
-                    await this.markAsUsed(proxy)
+                    await this.markAsUsed(validProxy)
                 }
-                return proxy
-            } else {
-                await this.blacklistProxy(proxy)
-                // Loop continues to next candidate
+                return validProxy
+
+            } catch (error) {
+                // AggregateError: All promises rejected
+                // This means all proxies in this batch failed and were blacklisted
+                // Continue to next batch
+                continue
             }
         }
 
         logger.error('No working proxies found after checking candidates.')
         return undefined
+    }
+
+    /**
+     * Wrapper for checkProxy that rejects if invalid (for Promise.any)
+     * and handles blacklisting internally
+     */
+    private async checkProxyOrReject(proxy: ProxyConfig): Promise<ProxyConfig> {
+        const isValid = await this.checkProxy(proxy)
+        if (isValid) {
+            return proxy
+        } else {
+            await this.blacklistProxy(proxy)
+            throw new Error('Proxy failed validation')
+        }
     }
 
     /**
@@ -100,7 +133,7 @@ export default class ProxyService {
                     username: proxy.username,
                     password: proxy.password,
                 },
-                ignoreHTTPSErrors: true,
+                ignoreHTTPSErrors: false, // Strict SSL check to avoid ERR_CERT_AUTHORITY_INVALID
             })
 
             const response = await context.get(proxyConfig.validation.url, {
@@ -121,6 +154,31 @@ export default class ProxyService {
             logger.debug(`Proxy connection failed: ${proxy.server} - ${error.message}`)
             return false
         }
+    }
+
+    private filterByScheme(proxies: ProxyConfig[]): ProxyConfig[] {
+        const { only, except } = proxyConfig.filters
+
+        return proxies.filter(proxy => {
+            // Extract scheme from server URL (e.g., "http://..." -> "http")
+            // We assume server string starts with scheme
+            const match = proxy.server.match(/^([a-z0-9]+):\/\//i)
+            if (!match) return false // Invalid proxy format, skip or keep? Let's skip invalid ones.
+
+            const scheme = match[1].toLowerCase()
+
+            // Check ONLY list
+            if (only.length > 0 && !only.includes(scheme)) {
+                return false
+            }
+
+            // Check EXCEPT list
+            if (except.length > 0 && except.includes(scheme)) {
+                return false
+            }
+
+            return true
+        })
     }
 
     private async filterBlacklisted(proxies: ProxyConfig[]): Promise<ProxyConfig[]> {

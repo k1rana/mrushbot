@@ -49,6 +49,7 @@ export default defineConfig({
     },
     () => import('@adonisjs/lucid/database_provider'),
     () => import('#providers/playwright_provider'),
+    () => import('#providers/proxy_provider'),
     () => import('@adonisjs/redis/redis_provider'),
     () => import('@adonisjs/cache/cache_provider')
   ],

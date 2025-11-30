@@ -1,4 +1,5 @@
 import PlaywrightService from '#services/playwright_service'
+import ProxyService from '#services/proxy_service'
 import type { ApplicationService } from '@adonisjs/core/types'
 
 export default class PlaywrightProvider {
@@ -6,8 +7,9 @@ export default class PlaywrightProvider {
 
   register() {
     // Bind Service sebagai Singleton agar data activeSessions (Map) terjaga
-    this.app.container.singleton(PlaywrightService, () => {
-      return new PlaywrightService()
+    this.app.container.singleton(PlaywrightService, async () => {
+      const proxyService = await this.app.container.make(ProxyService)
+      return new PlaywrightService(proxyService)
     })
   }
 

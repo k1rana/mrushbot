@@ -119,39 +119,42 @@ export default class SmartUpgradeService {
      */
     private async isTaskAvailable(page: Page): Promise<boolean> {
         try {
-            await page.goto("https://mrush.net/tasks");
+            await page.goto("https://mrush.net/task/daily");
 
             // Find all task containers
             const taskContainers = await page.locator('.bdr.cnr.bg_blue.mb10').all()
 
             for (const container of taskContainers) {
-                // Get the task title text
-                const titleElement = container.locator('.medium')
-                const titleText = await titleElement.textContent()
 
-                // Check if this is the "Increase your hero's attributes" task
-                if (titleText?.includes("Increase your hero's attributes")) {
-                    // Check if there's a cooldown message
-                    const cooldownElement = container.locator('.cntr .grey1.mb5.small')
-                    const cooldownCount = await cooldownElement.count()
+                // Check if there's a cooldown message
+                const cooldownElement = container.locator('.cntr .grey1.mb5.small')
+                const cooldownCount = await cooldownElement.count()
 
-                    if (cooldownCount > 0) {
-                        // Task is on cooldown
-                        return false
-                    }
-
-                    // Check if there's a progress indicator (green2 class)
-                    const progressElement = container.locator('.green2')
-                    const progressCount = await progressElement.count()
-
-                    if (progressCount > 0) {
-                        // Task has progress indicator, meaning it's ready to act
-                        return true
-                    }
-
-                    // If neither cooldown nor progress found, assume not ready
+                if (cooldownCount > 0) {
+                    // Task is on cooldown
                     return false
                 }
+
+                // Check if there's a progress indicator (green2 class)
+                const progressElement = container.locator('.green2')
+                const progressText = await progressElement.textContent()
+
+                if (progressText) {
+                    // Parse progress text "Progress: 1 of 3"
+                    const match = progressText.match(/Progress:\s*(\d+)\s*of\s*(\d+)/);
+                    if (match) {
+                        const currentProgress = parseInt(match[1], 10);
+                        const maxProgress = parseInt(match[2], 10);
+
+                        // Check if the task requires exactly 3 actions and is not yet finished (0, 1, or 2)
+                        const isTargetTaskAvailable = maxProgress === 3 && currentProgress < 3;
+
+                        if (isTargetTaskAvailable) {
+                            return true;
+                        }
+                    }
+                }
+
             }
 
             // Task not found

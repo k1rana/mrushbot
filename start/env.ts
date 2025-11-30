@@ -28,6 +28,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   PROXY_ENABLED: Env.schema.boolean.optional(),
   PROXY_DRIVER: Env.schema.string.optional(),
   PROXY_VALIDATION_TIMEOUT: Env.schema.number.optional(),
+  PROXY_ROTATION_STICKINESS: Env.schema.boolean.optional(),
+  PROXY_ROTATION_THRESHOLD: Env.schema.number.optional(),
   PROXY_STATIC_LIST: Env.schema.string.optional(),
   PROXY_DYNAMIC_URL: Env.schema.string.optional({ format: 'url' }),
 })

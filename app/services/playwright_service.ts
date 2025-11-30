@@ -4,6 +4,8 @@ import app from '@adonisjs/core/services/app'
 import fs from 'node:fs'
 import config from '@adonisjs/core/services/config'
 import ProxyService from '#services/proxy_service'
+import string from '@adonisjs/core/helpers/string'
+
 
 // Data type for active session in RAM
 interface ActiveSession {
@@ -50,7 +52,7 @@ export default class PlaywrightService {
      */
     async getContext(server: string, username: string): Promise<BrowserContext> {
         // 1. Create unique Composite Key
-        const sessionKey = `${server}_${username}`
+        const sessionKey = `${server}-${string.dashCase(username)}`
 
         // 2. Check if session is still alive in RAM?
         if (this.activeSessions.has(sessionKey)) {

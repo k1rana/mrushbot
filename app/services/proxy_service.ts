@@ -40,14 +40,31 @@ export default class ProxyService {
             return undefined
         }
 
-        // 2. Filter out used proxies (Rotation logic)
-        let candidates = await this.filterUsed(availableProxies)
+        // 2. Determine candidates based on rotation strategy
+        let candidates: ProxyConfig[]
+        // Default threshold to 5 if not set
+        const threshold = proxyConfig.rotation.threshold
+        const useStrictRotation = availableProxies.length >= threshold
 
-        // If all available proxies have been used, reset the cycle
-        if (candidates.length === 0) {
-            logger.info('All proxies used. Resetting rotation cycle.')
-            await this.resetUsedProxies()
-            candidates = availableProxies
+        if (useStrictRotation) {
+            // Strict Rotation: Filter out used proxies
+            candidates = await this.filterUsed(availableProxies)
+
+            // If all available proxies have been used, reset the cycle
+            if (candidates.length === 0) {
+                logger.info('All proxies used. Resetting rotation cycle.')
+                await this.resetUsedProxies()
+                candidates = availableProxies
+            }
+        } else {
+            // Random Strategy: Use all available proxies
+            candidates = [...availableProxies]
+        }
+
+        // Shuffle candidates to ensure randomness (Fisher-Yates shuffle)
+        for (let i = candidates.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
         }
 
         // 3. Pick a candidate and validate
@@ -56,7 +73,9 @@ export default class ProxyService {
             const isValid = await this.checkProxy(proxy)
 
             if (isValid) {
-                await this.markAsUsed(proxy)
+                if (useStrictRotation) {
+                    await this.markAsUsed(proxy)
+                }
                 return proxy
             } else {
                 await this.blacklistProxy(proxy)

@@ -7,14 +7,19 @@ export const proxyConfig = {
     // Validation settings
     validation: {
         url: 'https://api.ipify.org?format=json', // URL to check proxy against
-        timeout: env.get("PROXY_VALIDATION_TIMEOUT") ?? 5000, // 5 seconds
+        timeout: env.get("PROXY_VALIDATION_TIMEOUT", 5000), // 5 seconds
         retries: 1,
     },
 
     // Rotation settings
     rotation: {
         blacklistDuration: 60 * 24, // Minutes (24 hours)
-        stickiness: false, // If true, tries to keep same proxy for same session key
+
+        // If true, tries to keep same proxy for same session key
+        stickiness: env.get('PROXY_ROTATION_STICKINESS', false),
+
+        // Minimum proxies required to enable strict rotation. Below this, random selection is used.
+        threshold: env.get('PROXY_ROTATION_THRESHOLD', 5),
     },
 
     // Drivers configuration

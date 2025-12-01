@@ -25,7 +25,7 @@ export default class DoUpgrade extends BaseCommand {
 
         if (loginCommand.username) {
             const context = await playwrightService.getContext('mrush.net', loginCommand.username)
-            await upgradeService.run(context)
+            await upgradeService.runUntilComplete(context)
         }
     }
 }

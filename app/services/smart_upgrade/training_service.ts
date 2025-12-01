@@ -21,40 +21,47 @@ export default class TrainingService implements BaseSmartUpgrade {
     async calculateEfficiencyRate(context: BrowserContext): Promise<EfficiencyInfo[]> {
         const page = await context.newPage();
 
-        await page.goto("https://mrush.net/train");
+        try {
+            await page.goto("https://mrush.net/train");
 
-        const efficiencyData: EfficiencyInfo[] = [];
-        const { level, gold, silver } = await this.extractorService.extractMeta(page);
+            const efficiencyData: EfficiencyInfo[] = [];
+            const { level, gold, silver } = await this.extractorService.extractMeta(page);
 
-        const trainingOptions = await this.extractTrainingOptions(page);
+            const trainingOptions = await this.extractTrainingOptions(page);
 
-        for (const option of trainingOptions) {
-            const { attribute, price, currency } = option;
+            for (const option of trainingOptions) {
+                const { attribute, price, currency } = option;
 
-            let isExceedThreshold = this.efficiencyCalc.isExceedThreshold(
-                this.THRESHOLD_RATE[currency],
-                currency === 'gold' ? gold : silver,
-                price
-            );
-            let normalizedPrice = price;
+                let isExceedThreshold = this.efficiencyCalc.isExceedThreshold(
+                    this.THRESHOLD_RATE[currency],
+                    currency === 'gold' ? gold : silver,
+                    price
+                );
+                let normalizedPrice = price;
 
-            if (currency === 'gold') {
-                normalizedPrice = this.efficiencyCalc.calcGoldValue(level, price);
+                if (currency === 'gold') {
+                    normalizedPrice = this.efficiencyCalc.calcGoldValue(level, price);
+                }
+
+                const efficiencyRate = this.efficiencyCalc.calculate(
+                    3, // bonus gain fixed at 3
+                    normalizedPrice
+                );
+
+                efficiencyData.push({
+                    param: `train:${attribute}`,
+                    efficiencyRate,
+                    isExceedThreshold
+                });
             }
 
-            const efficiencyRate = this.efficiencyCalc.calculate(
-                3, // bonus gain fixed at 3
-                normalizedPrice
-            );
-
-            efficiencyData.push({
-                param: `train:${attribute}`,
-                efficiencyRate,
-                isExceedThreshold
-            });
+            return efficiencyData;
+        } catch (error) {
+            logger.error({ err: error }, "Error calculating training efficiency");
+            return [];
+        } finally {
+            await page.close();
         }
-
-        return efficiencyData;
     }
 
     async upgrade(attribute: string, page: Page): Promise<void> {

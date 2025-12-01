@@ -122,10 +122,17 @@ export default class SmartUpgradeService {
             await page.goto("https://mrush.net/task/daily");
 
             // Find all task containers
-            const taskContainers = await page.locator('.bdr.cnr.bg_blue.mb10').all()
+            const taskContainers = await page.locator('.bdr.cnr.bg_blue.mb10', {
+                hasText: 'hero'
+                // Filter to only tasks related to hero attribute increase
+            }).all()
+
+            // If no task containers found, skip (no JS loaded)
+            if (taskContainers.length === 0) {
+                return false;
+            }
 
             for (const container of taskContainers) {
-
                 // Check if there's a cooldown message
                 const cooldownElement = container.locator('.cntr .grey1.mb5.small')
                 const cooldownCount = await cooldownElement.count()
@@ -137,6 +144,13 @@ export default class SmartUpgradeService {
 
                 // Check if there's a progress indicator (green2 class)
                 const progressElement = container.locator('.green2')
+                const progressCount = await progressElement.count()
+
+                // Skip this container if no progress element exists
+                if (progressCount === 0) {
+                    return false;
+                }
+
                 const progressText = await progressElement.textContent()
 
                 if (progressText) {

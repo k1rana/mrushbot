@@ -50,7 +50,8 @@ export default class SharpenService implements BaseSmartUpgrade {
 
                     // Wait for navigation or page update
                     await page.waitForLoadState('networkidle')
-
+                    logger.info(`Item ${itemId} sharpened successfully.`);
+                    return;
                 }
             }
 
@@ -63,42 +64,49 @@ export default class SharpenService implements BaseSmartUpgrade {
 
     async calculateEfficiencyRate(context: BrowserContext): Promise<EfficiencyInfo[]> {
         const page = await context.newPage();
-        await page.goto("https://mrush.net/item/blacksmith");
+        try {
+            await page.goto("https://mrush.net/item/blacksmith");
 
-        const sharpenOptions = await this.extractSharpenOptions(page);
+            const sharpenOptions = await this.extractSharpenOptions(page);
 
-        const meta = await this.extractorService.extractMeta(page);
-        const infos: EfficiencyInfo[] = [];
+            const meta = await this.extractorService.extractMeta(page);
+            const infos: EfficiencyInfo[] = [];
 
-        for (const option of sharpenOptions) {
-            const { itemId, cost, currency } = option;
-            const gain = 2 * 3; // static gain: 2 point per attribute
+            for (const option of sharpenOptions) {
+                const { itemId, cost, currency } = option;
+                const gain = 2 * 3; // static gain: 2 point per attribute
 
-            let value = cost;
-            let isExceedThreshold = this.efficiencyCalc.isExceedThreshold(
-                this.THRESHOLD_RATE[currency],
-                meta[currency],
-                cost
-            );
+                let value = cost;
+                let isExceedThreshold = this.efficiencyCalc.isExceedThreshold(
+                    this.THRESHOLD_RATE[currency],
+                    meta[currency],
+                    cost
+                );
 
-            if (currency === 'gold') {
-                value = this.efficiencyCalc.calcGoldValue(meta.level, cost);
+                if (currency === 'gold') {
+                    value = this.efficiencyCalc.calcGoldValue(meta.level, cost);
+                }
+
+                const efficiencyRate = this.efficiencyCalc.calculate(
+                    gain,
+                    value,
+                );
+
+                infos.push({
+                    param: `sharpen:${itemId}`,
+                    efficiencyRate,
+                    isExceedThreshold
+                });
             }
 
-            const efficiencyRate = this.efficiencyCalc.calculate(
-                gain,
-                value,
-            );
 
-            infos.push({
-                param: `sharpen:${itemId}`,
-                efficiencyRate,
-                isExceedThreshold
-            });
+            return infos;
+        } catch (error) {
+            logger.error({ err: error }, "Error calculating sharpen efficiency");
+            return [];
+        } finally {
+            await page.close();
         }
-
-
-        return infos;
     }
 
     private async extractSharpenOptions(page: Page): Promise<SharpenInfo[]> {

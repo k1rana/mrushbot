@@ -28,38 +28,45 @@ export default class AmuletService implements BaseSmartUpgrade {
 
     async calculateEfficiencyRate(context: BrowserContext): Promise<EfficiencyInfo[]> {
         const page = await context.newPage();
-        await page.goto("https://mrush.net/amulet");
+        try {
+            await page.goto("https://mrush.net/amulet");
 
-        const {
-            expBonusGain,
-            price,
-            silverBonusGain,
-            statGain
-        } = await this.extractAmuletInfo(page);
+            const {
+                expBonusGain,
+                price,
+                silverBonusGain,
+                statGain
+            } = await this.extractAmuletInfo(page);
 
-        const meta = await this.extractorService.extractMeta(page);
+            const meta = await this.extractorService.extractMeta(page);
 
-        const finalGain = (statGain * 3) + (expBonusGain / 1.5) + (silverBonusGain / 1.5);
+            const finalGain = (statGain * 3) + (expBonusGain / 1.5) + (silverBonusGain / 1.5);
 
-        // Amulet price is always in gold
-        const isExceedThreshold = this.efficiencyCalc.isExceedThreshold(
-            0.35,
-            meta.gold,
-            price
-        );
+            // Amulet price is always in gold
+            const isExceedThreshold = this.efficiencyCalc.isExceedThreshold(
+                0.35,
+                meta.gold,
+                price
+            );
 
-        const efficiencyRate = this.efficiencyCalc.calculate(
-            finalGain,
-            this.efficiencyCalc.calcGoldValue(meta.level, price)
-        );
+            const efficiencyRate = this.efficiencyCalc.calculate(
+                finalGain,
+                this.efficiencyCalc.calcGoldValue(meta.level, price)
+            );
 
-        return [
-            {
-                param: 'amulet',
-                efficiencyRate,
-                isExceedThreshold
-            }
-        ];
+            return [
+                {
+                    param: 'amulet',
+                    efficiencyRate,
+                    isExceedThreshold
+                }
+            ];
+        } catch (error) {
+            logger.error({ err: error }, "Error calculating amulet efficiency");
+            return [];
+        } finally {
+            await page.close();
+        }
     }
 
     private async extractAmuletInfo(page: Page): Promise<AmuletInfo> {
@@ -73,7 +80,7 @@ export default class AmuletService implements BaseSmartUpgrade {
         // Extract current level (Quality: X of 85)
         const qualityText = await amuletContainer.locator('.lblue').textContent()
         const qualityMatch = qualityText?.match(/Quality:\s*(\d+)\s*of/)
-        if (!qualityMatch) throw new Error("Amulet container not found")
+        if (!qualityMatch) throw new Error("Amulet level container not found")
         const currentLevel = parseInt(qualityMatch[1], 10)
 
         // Extract current stats from the amulet description
@@ -95,7 +102,7 @@ export default class AmuletService implements BaseSmartUpgrade {
         const upgradeButton = page.locator('a[href*="/amulet?upgrade=1"]').first()
         const buttonText = await upgradeButton.textContent()
         const priceMatch = buttonText?.match(/(\d+)/)
-        if (!priceMatch) throw new Error("Amulet container not found")
+        if (!priceMatch) throw new Error("Amulet price container not found")
         const price = parseInt(priceMatch[1], 10)
 
         // Extract after upgrade stats

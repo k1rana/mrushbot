@@ -48,7 +48,8 @@ export default class SkillService implements BaseSmartUpgrade {
             }
 
         } catch (error) {
-            throw error;
+            logger.error({ err: error }, "Error calculating skill efficiency");
+            return [];
         } finally {
             await page.close();
         }

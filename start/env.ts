@@ -23,7 +23,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   REDIS_PORT: Env.schema.number(),
   REDIS_PASSWORD: Env.schema.string.optional(),
 
-  CACHE_STORE: Env.schema.string.optional(),
+  CACHE_STORE: Env.schema.enum.optional(['default', 'memoryOnly'] as const),
 
   PROXY_ENABLED: Env.schema.boolean.optional(),
   PROXY_DRIVER: Env.schema.string.optional(),

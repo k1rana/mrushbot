@@ -52,7 +52,7 @@ export default class PlaywrightService {
      */
     async getContext(server: string, username: string): Promise<BrowserContext> {
         // 1. Create unique Composite Key
-        const sessionKey = `${server}-${string.dashCase(username)}`
+        const sessionKey = `${server}-${string.snakeCase(username)}`
 
         // 2. Check if session is still alive in RAM?
         if (this.activeSessions.has(sessionKey)) {

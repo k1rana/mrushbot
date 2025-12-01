@@ -5,8 +5,6 @@ export default class StaticProxyDriver implements ProxyDriver {
     async getProxies(): Promise<ProxyConfig[]> {
         const rawList = proxyConfig.drivers.static.list
 
-        console.log('Static proxy list:', rawList);
-
         return rawList.map((proxyString): ProxyConfig | null => {
             try {
                 // Handle "protocol://user:pass@host:port" or "host:port"

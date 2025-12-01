@@ -2,7 +2,7 @@ import env from '#start/env'
 import { defineConfig, store, drivers } from '@adonisjs/cache'
 
 const cacheConfig = defineConfig({
-  default: env.get('CACHE_STORE', 'default') as "default",
+  default: env.get('CACHE_STORE', 'default'),
 
   stores: {
     memoryOnly: store().useL1Layer(drivers.memory()),

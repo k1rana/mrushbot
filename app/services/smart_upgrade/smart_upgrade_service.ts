@@ -37,18 +37,16 @@ export default class SmartUpgradeService {
             logger.info(`Smart Upgrade iteration ${iteration}`)
 
             const page = await context.newPage()
-            const isTaskAvailable = this.taskService
-                .checkDailyTask(
-                    {
-                        hasTitle: 'hero',
-                        maxProgress: 3,
-                    },
-                    page
-                )
-                .then((avail) => {
-                    page.close()
-                    return avail
-                })
+            const isTaskAvailable = await this.taskService.checkDailyTask(
+                {
+                    hasTitle: 'attributes',
+                    maxProgress: 3,
+                },
+                page
+            )
+            await page.close()
+
+            logger.info(`Smart Upgrade task availability: ${isTaskAvailable}`)
 
             if (!isTaskAvailable) {
                 logger.info('Smart Upgrade task is on cooldown or not available. Stopping.')

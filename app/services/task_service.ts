@@ -9,6 +9,7 @@ export default class TaskService {
             logger.info('Starting story reward collection');
             await page.goto('https://mrush.net/task');
             await page.waitForLoadState('domcontentloaded');
+            await this.collectTrophies(page);
             await this.collectAvailableRewards(page);
 
             logger.info('Starting daily reward collection');
@@ -19,6 +20,18 @@ export default class TaskService {
             logger.error(`Error in TaskService: ${error}`);
         } finally {
             await page.close();
+        }
+    }
+
+    private async collectTrophies(page: Page): Promise<void> {
+        const trophyButton = page.locator('a.ubtn.green:has-text("Collect Trophies")');
+
+        if (await trophyButton.isVisible()) {
+            logger.info('Chapter trophy available! Collecting...');
+            await trophyButton.click();
+            await page.waitForLoadState('domcontentloaded');
+            await page.waitForTimeout(500);
+            logger.info('Trophy collected successfully');
         }
     }
 

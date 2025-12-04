@@ -3,6 +3,9 @@ import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
 import fs from 'node:fs'
 import config from '@adonisjs/core/services/config'
+import ProxyService from '#services/proxy_service'
+import string from '@adonisjs/core/helpers/string'
+
 
 // Data type for active session in RAM
 interface ActiveSession {
@@ -12,6 +15,11 @@ interface ActiveSession {
 
 export default class PlaywrightService {
     private browser: Browser | null = null
+    private proxyService: ProxyService
+
+    constructor(proxyService: ProxyService) {
+        this.proxyService = proxyService
+    }
 
     // Map to track logged-in users
     // Key format: "SERVER_USERNAME" (example: "Asia1_DarkSlayer")
@@ -44,7 +52,7 @@ export default class PlaywrightService {
      */
     async getContext(server: string, username: string): Promise<BrowserContext> {
         // 1. Create unique Composite Key
-        const sessionKey = `${server}_${username}`
+        const sessionKey = `${server}-${string.snakeCase(username)}`
 
         // 2. Check if session is still alive in RAM?
         if (this.activeSessions.has(sessionKey)) {
@@ -76,12 +84,32 @@ export default class PlaywrightService {
         const randomDevice = devices[randomKey];
         logger.debug(`Using device: ${randomKey}`);
 
+        // Get Proxy
+        const proxy = await this.proxyService.getProxy()
+        const proxyOptions = proxy ? {
+            server: proxy.server,
+            username: proxy.username,
+            password: proxy.password,
+            bypass: proxy.bypass
+        } : undefined
+
+        if (proxy) {
+            logger.info(`Using proxy: ${proxy.server} for ${sessionKey}`)
+        }
+
         if (fs.existsSync(storagePath)) {
             logger.debug(`Restoring session: ${sessionKey}`)
-            context = await browser.newContext({ ...randomDevice, storageState: storagePath })
+            context = await browser.newContext({
+                ...randomDevice,
+                storageState: storagePath,
+                proxy: proxyOptions
+            })
         } else {
             logger.debug(`Creating FRESH session: ${sessionKey}`)
-            context = await browser.newContext({ ...randomDevice })
+            context = await browser.newContext({
+                ...randomDevice,
+                proxy: proxyOptions
+            })
         }
 
         // 5. Save to RAM with Idle Timer

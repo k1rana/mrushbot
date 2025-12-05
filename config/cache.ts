@@ -1,5 +1,6 @@
 import env from '#start/env'
 import { defineConfig, store, drivers } from '@adonisjs/cache'
+import { isRedisConfigured } from '#config/redis'
 
 const cacheConfig = defineConfig({
   default: env.get('CACHE_STORE', 'default'),
@@ -7,13 +8,13 @@ const cacheConfig = defineConfig({
   stores: {
     memoryOnly: store().useL1Layer(drivers.memory()),
 
-    default: store()
-      .useL1Layer(drivers.memory())
-
-      .useL2Layer(drivers.redis({
-        connectionName: 'main',
-      }))
-
+    default: isRedisConfigured
+      ? store()
+        .useL1Layer(drivers.memory())
+        .useL2Layer(drivers.redis({
+          connectionName: 'main',
+        }))
+      : store().useL1Layer(drivers.memory()),
   }
 })
 

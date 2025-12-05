@@ -14,6 +14,7 @@ import TaskService from '#services/task_service'
 import SmartUpgradeService from '#services/smart_upgrade/smart_upgrade_service'
 import automationConfig from '#config/automation'
 import { BrowserContext } from 'playwright'
+import ColiseumService from '#services/coliseum_service'
 
 export default class AutomationRun extends BaseCommand {
   static commandName = 'automation:run'
@@ -32,6 +33,7 @@ export default class AutomationRun extends BaseCommand {
   private inventoryService!: InventoryService
   private taskService!: TaskService
   private smartUpgrade!: SmartUpgradeService
+  private coliseumService!: ColiseumService
 
   @inject()
   async prepare(
@@ -42,7 +44,8 @@ export default class AutomationRun extends BaseCommand {
     raidService: RaidService,
     inventoryService: InventoryService,
     taskService: TaskService,
-    smartUpgrade: SmartUpgradeService
+    smartUpgrade: SmartUpgradeService,
+    coliseumService: ColiseumService
   ) {
     this.accountService = accountService
     this.playwrightService = playwrightService
@@ -52,6 +55,7 @@ export default class AutomationRun extends BaseCommand {
     this.inventoryService = inventoryService
     this.taskService = taskService
     this.smartUpgrade = smartUpgrade
+    this.coliseumService = coliseumService
 
     this.accounts = (await this.accountService.list()).map((acc) => ({
       username: acc.username,
@@ -108,6 +112,7 @@ export default class AutomationRun extends BaseCommand {
     await this.raidService.run(context)
     await this.inventoryService.run(context)
     await this.smartUpgrade.runUntilComplete(context)
+    await this.coliseumService.runUntilComplete(context)
     await this.taskService.run(context)
   }
 }

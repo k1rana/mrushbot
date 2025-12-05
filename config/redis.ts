@@ -2,6 +2,9 @@ import env from '#start/env'
 import { defineConfig } from '@adonisjs/redis'
 import { InferConnections } from '@adonisjs/redis/types'
 
+const redisHost = env.get('REDIS_HOST')
+const redisPort = env.get('REDIS_PORT')
+
 const redisConfig = defineConfig({
   connection: 'main',
 
@@ -17,8 +20,8 @@ const redisConfig = defineConfig({
     |
     */
     main: {
-      host: env.get('REDIS_HOST'),
-      port: env.get('REDIS_PORT'),
+      host: redisHost || '127.0.0.1',
+      port: redisPort || 6379,
       password: env.get('REDIS_PASSWORD', ''),
       db: 0,
       keyPrefix: '',
@@ -29,8 +32,10 @@ const redisConfig = defineConfig({
   },
 })
 
+export const isRedisConfigured = !!(redisHost && redisPort)
+
 export default redisConfig
 
 declare module '@adonisjs/redis/types' {
-  export interface RedisConnections extends InferConnections<typeof redisConfig> {}
+  export interface RedisConnections extends InferConnections<typeof redisConfig> { }
 }

@@ -5,7 +5,7 @@ import TaskService from './task_service.js'
 
 @inject()
 export default class ColiseumService {
-  constructor(private readonly taskService: TaskService) {}
+  constructor(private readonly taskService: TaskService) { }
 
   private readonly selectors = {
     newMatchBtn: 'a.ubtn.green:has-text("New Match")',
@@ -16,7 +16,7 @@ export default class ColiseumService {
     hpBar: 'div.prg-green',
     actionCooldown: '#progressBar',
     battleLog: 'div.mb10.mlr10.lwhite.lft div.small',
-    resultPage: 'text=Winner',
+    resultPage: 'text=Results',
     killedState: 'div.lose:has-text("killed")',
   } as const
 
@@ -30,29 +30,32 @@ export default class ColiseumService {
   } as const
 
   async runUntilComplete(context: BrowserContext): Promise<void> {
-    const page = await context.newPage()
     let currentIteration = 0
 
-    try {
-      while (currentIteration < this.config.maxIterations) {
+    while (currentIteration < this.config.maxIterations) {
+      const page = await context.newPage()
+      try {
         currentIteration++
 
         const isAvailable = await this.isTaskAvailable(page)
         if (!isAvailable) {
           logger.info('Coliseum tasks unavailable or on cooldown.')
+          await page.close()
           break
         }
 
-        logger.info('Starting coliseum battles...')
+        logger.info(`Starting coliseum battles... (iteration ${currentIteration})`)
         await this.executeBattleLoop(page)
+        await page.close();
+      } catch (error) {
+        logger.error(`Coliseum service error: ${error?.message}`)
+        break;
+      } finally {
+        await page.close()
       }
-
-      logger.info('Coliseum service completed.')
-    } catch (error) {
-      logger.error(`Coliseum service error: ${error?.message}`)
-    } finally {
-      await page.close()
     }
+
+    logger.info('Coliseum service completed.')
   }
 
   private async isTaskAvailable(page: Page): Promise<boolean> {
@@ -70,14 +73,20 @@ export default class ColiseumService {
   }
 
   private async executeBattleLoop(page: Page): Promise<void> {
-    let matchInProgress = false
+    let battleQueued = false
 
     await page.goto('https://mrush.net/pvp')
 
     while (true) {
+      // 5. Result: Battle ended (only if battle was queued)
+      if (battleQueued && (await this.handleResultState(page))) {
+        battleQueued = false
+        break
+      }
+
       // 1. Idle: Start new match
       if (await this.handleIdleState(page)) {
-        matchInProgress = true
+        battleQueued = true
         await page.waitForTimeout(1000)
         continue
       }
@@ -91,12 +100,6 @@ export default class ColiseumService {
       // 4. Battle: Fight in progress
       if (await this.handleBattleState(page)) continue
 
-      // 5. Result: Battle ended (only if match was in progress)
-      if (matchInProgress && (await this.handleResultState(page))) {
-        matchInProgress = false
-        break
-      }
-
       await page.waitForTimeout(500)
     }
   }
@@ -108,7 +111,7 @@ export default class ColiseumService {
 
     logger.info('Starting new match...')
     await newMatchBtn.click()
-    await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {})
+    await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => { })
 
     return true
   }
@@ -278,7 +281,7 @@ export default class ColiseumService {
       })
 
       if (targetBtn) {
-        ;(targetBtn as HTMLElement).click()
+        ; (targetBtn as HTMLElement).click()
         return true
       }
 

@@ -4,6 +4,7 @@
     "rootDir": "./",
     "outDir": "./build",
     "lib": [
+      "ES2022",
       "DOM"
     ]
   }

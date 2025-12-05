@@ -25,8 +25,8 @@ export default class PlaywrightService {
     // Key format: "SERVER_USERNAME" (example: "Asia1_DarkSlayer")
     private activeSessions = new Map<string, ActiveSession>()
 
-    // Browser will automatically kill context if no activity for 10 minutes
-    private readonly IDLE_TIMEOUT_MS = 10 * 60 * 1000
+    // Browser will automatically kill context if no activity for 30 minutes
+    private readonly IDLE_TIMEOUT_MS = 30 * 60 * 1000
 
     /**
      * Singleton Browser Instance (One browser for all users)
@@ -116,6 +116,16 @@ export default class PlaywrightService {
         const timer = this.scheduleCleanup(sessionKey)
         this.activeSessions.set(sessionKey, { context, timer })
 
+        // Listen to context events to reset timer on activity
+        context.on('page', () => {
+            const session = this.activeSessions.get(sessionKey)
+            if (session) {
+                clearTimeout(session.timer)
+                session.timer = this.scheduleCleanup(sessionKey)
+                logger.debug(`Timer reset for ${sessionKey} (page activity)`)
+            }
+        })
+
         return context
     }
 
@@ -140,7 +150,17 @@ export default class PlaywrightService {
      */
     private scheduleCleanup(key: string): NodeJS.Timeout {
         return setTimeout(async () => {
-            await this.forceClose(key)
+            const session = this.activeSessions.get(key)
+            if (session) {
+                const pagesCount = session.context.pages().length
+                if (pagesCount > 0) {
+                    // Still has active pages, reschedule
+                    session.timer = this.scheduleCleanup(key)
+                    logger.debug(`Session has ${pagesCount} active pages, rescheduled: ${key}`)
+                } else {
+                    await this.forceClose(key)
+                }
+            }
         }, this.IDLE_TIMEOUT_MS)
     }
 

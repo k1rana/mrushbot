@@ -1,23 +1,17 @@
 import { BaseSchema } from '@adonisjs/lucid/schema'
 import encryption from '@adonisjs/core/services/encryption'
-import Database from '@adonisjs/lucid/services/db'
 import Proxy from '#models/proxy'
 
 export default class extends BaseSchema {
 
   async up() {
-    // Add unique constraint on host + port + scheme + username
-    this.schema.alterTable(Proxy.table, (table) => {
-      table.unique(['host', 'port', 'scheme', 'username'])
-    })
-
     // Get all proxies with non-null passwords
-    const proxies = await Database.from(Proxy.table)
+    const proxies = await this.db.from(Proxy.table)
       .whereNotNull('password')
       .select('id', 'password')
 
-    // Process in batches with concurrency
-    const batchSize = 50
+    // Process in batches sequentially to avoid pool exhaustion
+    const batchSize = 10
     for (let i = 0; i < proxies.length; i += batchSize) {
       const batch = proxies.slice(i, i + batchSize)
 
@@ -30,7 +24,7 @@ export default class extends BaseSchema {
           } catch {
             // Plain text, need to encrypt
             const encrypted = encryption.encrypt(proxy.password)
-            await Database.from(Proxy.table)
+            await this.db.from(Proxy.table)
               .where('id', proxy.id)
               .update({ password: encrypted })
           }
@@ -40,18 +34,13 @@ export default class extends BaseSchema {
   }
 
   async down() {
-    // Remove unique constraint
-    this.schema.alterTable(Proxy.table, (table) => {
-      table.dropUnique(['host', 'port', 'scheme', 'username'])
-    })
-
-    // Get all proxies with non-null passwords
-    const proxies = await Database.from(Proxy.table)
+    // Get all proxies with non-null passwords (do this before dropping constraint)
+    const proxies = await this.db.from(Proxy.table)
       .whereNotNull('password')
       .select('id', 'password')
 
-    // Process in batches with concurrency
-    const batchSize = 50
+    // Process in batches sequentially to avoid pool exhaustion
+    const batchSize = 10
     for (let i = 0; i < proxies.length; i += batchSize) {
       const batch = proxies.slice(i, i + batchSize)
 
@@ -59,7 +48,7 @@ export default class extends BaseSchema {
         batch.map(async (proxy) => {
           try {
             const decrypted = encryption.decrypt<string>(proxy.password)
-            await Database.from(Proxy.table)
+            await this.db.from(Proxy.table)
               .where('id', proxy.id)
               .update({ password: decrypted })
           } catch {

@@ -18,11 +18,14 @@ export default class ProxyParser {
         if (lines.length === 0) return []
 
         const proxies: ParsedProxy[] = []
-        const isCSV = this.detectCSVFormat(lines[0])
+
+        // Detect delimiter from samples
+        const delimiter = this.detectDelimiter(lines.slice(0, 2))
+        const isCSV = delimiter !== null
 
         for (const line of lines) {
             const proxy = isCSV
-                ? this.parseCSVLine(line, defaultScheme)
+                ? this.parseCSVLine(line, defaultScheme, delimiter!)
                 : this.parseTxtLine(line, defaultScheme)
 
             if (proxy) proxies.push(proxy)
@@ -32,10 +35,75 @@ export default class ProxyParser {
     }
 
     /**
-     * Detect if content is CSV format
+     * Detect CSV delimiter from sample lines
      */
-    private static detectCSVFormat(firstLine: string): boolean {
-        return firstLine.includes(',') || firstLine.includes(';')
+    private static detectDelimiter(sampleLines: string[]): string | null {
+        // Include ':' but with lower priority due to host:port ambiguity
+        const delimiters = [',', ';', '\t', '|', ':']
+        const scores = new Map<string, number>()
+
+        for (const line of sampleLines) {
+            for (const delimiter of delimiters) {
+                const fields = line.split(delimiter)
+
+                // Skip if only 1 field (no delimiter found)
+                if (fields.length <= 1) continue
+
+                // Score based on field count consistency and valid fields
+                let score = 0
+
+                // More fields = higher score (likely CSV)
+                score += fields.length * 2
+
+                // Penalize ':' delimiter if fields look like host:port pattern
+                if (delimiter === ':') {
+                    // If we have exactly 2 fields and first looks like host, probably host:port not CSV
+                    if (fields.length === 2 && this.isHostPattern(fields[0].trim())) {
+                        score -= 20 // Heavy penalty
+                    } else {
+                        score -= 5 // Light penalty for ambiguity
+                    }
+                }
+
+                // Check if fields look like proxy components
+                for (const field of fields) {
+                    const trimmed = field.trim()
+
+                    // Contains :// (URL)
+                    if (trimmed.includes('://')) score += 10
+
+                    // Is port number
+                    if (/^\d{1,5}$/.test(trimmed)) score += 5
+
+                    // Is known scheme
+                    if (this.KNOWN_SCHEMES.includes(trimmed.toLowerCase())) score += 5
+
+                    // Is host pattern
+                    if (this.isHostPattern(trimmed)) score += 3
+
+                    // Contains @ (auth)
+                    if (trimmed.includes('@')) score += 3
+                }
+
+                scores.set(delimiter, (scores.get(delimiter) || 0) + score)
+            }
+        }
+
+        // Return delimiter with highest score, or null if no clear winner
+        if (scores.size === 0) return null
+
+        let bestDelimiter: string | null = null
+        let bestScore = 0
+
+        for (const [delimiter, score] of scores.entries()) {
+            if (score > bestScore) {
+                bestScore = score
+                bestDelimiter = delimiter
+            }
+        }
+
+        // Require minimum score to be confident it's CSV
+        return bestScore >= 5 ? bestDelimiter : null
     }
 
     /**
@@ -70,8 +138,8 @@ export default class ProxyParser {
     /**
      * Parse CSV line
      */
-    private static parseCSVLine(line: string, defaultScheme: string): ParsedProxy | null {
-        const fields = line.split(/[,;]/).map((f) => f.trim()).filter(Boolean)
+    private static parseCSVLine(line: string, defaultScheme: string, delimiter: string): ParsedProxy | null {
+        const fields = line.split(delimiter).map((f) => f.trim()).filter(Boolean)
         if (fields.length === 0) return null
 
         const detected: Partial<ParsedProxy> = { scheme: defaultScheme }

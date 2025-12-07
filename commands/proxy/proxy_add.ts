@@ -1,6 +1,8 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import Proxy from '#models/proxy'
+import ProxyService from '#services/proxy_service'
+import { inject } from '@adonisjs/core'
 
 export default class ProxyAdd extends BaseCommand {
     static commandName = 'proxy:add'
@@ -28,7 +30,13 @@ export default class ProxyAdd extends BaseCommand {
     @flags.boolean({ description: 'Set proxy as inactive', default: false })
     declare inactive: boolean
 
-    async run() {
+    @flags.boolean({ description: 'Check proxy connection before saving', default: false })
+    declare check: boolean
+
+    @inject()
+    async run(
+        proxyService: ProxyService
+    ) {
         // Get values from flags or prompt
         const host = this.host || await this.prompt.ask('Enter proxy host (e.g., proxy.example.com)')
         const portStr = this.port || await this.prompt.ask('Enter proxy port (e.g., 8080)')
@@ -57,9 +65,42 @@ export default class ProxyAdd extends BaseCommand {
             }
         }
 
-        const isActive = !this.inactive
+        let isActive = !this.inactive
 
         try {
+            // Check proxy connection if requested (before saving)
+            const shouldCheck = this.check || await this.prompt.confirm('Do you want to test the proxy connection before saving?')
+
+            if (shouldCheck) {
+                this.logger.info('Testing proxy connection...')
+
+                // Build proxy URL
+                let proxyUrl = `${scheme}://`
+                proxyUrl += `${host}:${portNumber}`
+
+                const isValid = await proxyService.checkProxy({
+                    server: proxyUrl,
+                    password,
+                    username
+                })
+
+                if (isValid) {
+                    this.logger.success(`✓ Proxy is working!`)
+                } else {
+                    this.logger.error(`✗ Proxy test failed`)
+
+                    const continueAnyway = await this.prompt.confirm('Continue saving this proxy anyway?')
+                    if (!continueAnyway) {
+                        this.logger.info('Proxy not saved')
+                        return
+                    }
+
+                    // Save as inactive if test failed
+                    isActive = false
+                    this.logger.info('Proxy will be saved as inactive')
+                }
+            }
+
             // Use updateOrCreate: if proxy exists, update password
             // Unique key: host + port + scheme + username
             const searchPayload: Record<string, any> = {
@@ -83,6 +124,7 @@ export default class ProxyAdd extends BaseCommand {
 
             this.logger.success(`Proxy saved successfully: ${proxy.scheme}://${proxy.host}:${proxy.port}`)
             this.logger.info(`Proxy ID: ${proxy.id}`)
+            this.logger.info(`Status: ${proxy.isActive ? 'Active' : 'Inactive'}`)
         } catch (error) {
             this.logger.error(`Failed to add proxy: ${error.message}`)
         }

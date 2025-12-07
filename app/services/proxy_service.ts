@@ -158,7 +158,7 @@ export default class ProxyService {
     /**
      * Validate a proxy by making a request
      */
-    private async checkProxy(proxy: ProxyConfig): Promise<boolean> {
+    public async checkProxy(proxy: ProxyConfig): Promise<boolean> {
         logger.debug(`Validating proxy: ${proxy.server}`)
 
         try {

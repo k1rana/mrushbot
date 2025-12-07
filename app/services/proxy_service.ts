@@ -3,12 +3,14 @@ import { proxyConfig } from '#config/proxy'
 import StaticProxyDriver from './proxy/drivers/static_driver.js'
 import ProxiflyDriver from './proxy/drivers/proxifly_driver.js'
 import GeonodeDriver from './proxy/drivers/geonode_driver.js'
+import DatabaseProxyDriver from './proxy/drivers/database_driver.js'
 import logger from '@adonisjs/core/services/logger'
 import cache from '@adonisjs/cache/services/main'
 import { request } from 'playwright'
 
 export default class ProxyService {
     private driver: ProxyDriver
+    private proxyLock = new Map<string, Promise<boolean>>()
 
     constructor() {
         // Initialize driver based on config
@@ -18,6 +20,9 @@ export default class ProxyService {
                 break
             case 'geonode':
                 this.driver = new GeonodeDriver()
+                break
+            case 'database':
+                this.driver = new DatabaseProxyDriver()
                 break
             case 'static':
             default:
@@ -91,7 +96,7 @@ export default class ProxyService {
             try {
                 // Race for the first valid proxy in the batch
                 // We wrap checkProxy to reject on failure so Promise.any works
-                const validProxy = await Promise.any(batch.map(p => this.checkProxyOrReject(p)))
+                const validProxy = await Promise.any(batch.map(p => this.checkProxyOrReject(p, useStrictRotation)))
 
                 if (useStrictRotation) {
                     await this.markAsUsed(validProxy)
@@ -112,16 +117,42 @@ export default class ProxyService {
 
     /**
      * Wrapper for checkProxy that rejects if invalid (for Promise.any)
-     * and handles blacklisting internally
+     * and handles blacklisting internally with lock for strict rotation
      */
-    private async checkProxyOrReject(proxy: ProxyConfig): Promise<ProxyConfig> {
-        const isValid = await this.checkProxy(proxy)
-        if (isValid) {
-            return proxy
-        } else {
-            await this.blacklistProxy(proxy)
-            throw new Error('Proxy failed validation')
+    private async checkProxyOrReject(proxy: ProxyConfig, useStrictRotation: boolean): Promise<ProxyConfig> {
+        const proxyKey = this.getProxyKey(proxy)
+
+        // Lock check: prevent race condition in strict rotation
+        if (useStrictRotation) {
+            const existingLock = this.proxyLock.get(proxyKey)
+            if (existingLock) {
+                // Another thread is checking this proxy, wait and reject
+                await existingLock
+                throw new Error('Proxy already being checked')
+            }
         }
+
+        // Create lock for this proxy
+        const lockPromise = (async () => {
+            try {
+                const isValid = await this.checkProxy(proxy)
+                if (isValid) {
+                    return true
+                } else {
+                    await this.blacklistProxy(proxy)
+                    throw new Error('Proxy failed validation')
+                }
+            } finally {
+                this.proxyLock.delete(proxyKey)
+            }
+        })()
+
+        if (useStrictRotation) {
+            this.proxyLock.set(proxyKey, lockPromise)
+        }
+
+        await lockPromise
+        return proxy
     }
 
     /**

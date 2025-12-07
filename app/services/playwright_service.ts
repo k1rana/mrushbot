@@ -198,6 +198,10 @@ export default class PlaywrightService {
      * Shutdown service and cleanup all resources
      */
     async shutdown(): Promise<void> {
+        if (this.activeSessions.size === 0 && !this.browser) {
+            return
+        }
+
         logger.info('Shutting down Playwright Service...')
 
         await this.closeAllSessions()

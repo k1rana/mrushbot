@@ -2,6 +2,7 @@ import { ProxyDriver, ProxyConfig } from '#types/proxy'
 import { proxyConfig } from '#config/proxy'
 import StaticProxyDriver from './proxy/drivers/static_driver.js'
 import ProxiflyDriver from './proxy/drivers/proxifly_driver.js'
+import GeonodeDriver from './proxy/drivers/geonode_driver.js'
 import logger from '@adonisjs/core/services/logger'
 import cache from '@adonisjs/cache/services/main'
 import { request } from 'playwright'
@@ -14,6 +15,9 @@ export default class ProxyService {
         switch (proxyConfig.driver) {
             case 'proxifly':
                 this.driver = new ProxiflyDriver()
+                break
+            case 'geonode':
+                this.driver = new GeonodeDriver()
                 break
             case 'static':
             default:

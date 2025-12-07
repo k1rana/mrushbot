@@ -39,5 +39,18 @@ export const proxyConfig = {
             url: 'https://raw.githubusercontent.com/proxifly/free-proxy-list/refs/heads/main/proxies/all/data.txt',
             cacheDuration: 60 * 12, // 12 hours in minutes
         },
+        geonode: {
+            url: 'https://proxylist.geonode.com/api/proxy-list',
+            cacheDuration: 60 * 12, // 12 hours in minutes
+            limit: 500,
+            page: 1,
+            google: false,
+            sortBy: 'lastChecked',
+            sortType: 'desc',
+            country: env.get('PROXY_GEONODE_COUNTRY', ''), // 2 char ISO code (e.g., 'US', 'SG')
+            speed: env.get('PROXY_GEONODE_SPEED', 'fast') as 'slow' | 'medium' | 'fast', // slow, medium, fast
+            uptime: env.get('PROXY_GEONODE_UPTIME', 75), // 0-100
+            anonymity: env.get('PROXY_GEONODE_ANONYMITY', '') as 'elite' | 'transparent' | 'anonymous' | '', // elite, transparent, anonymous
+        },
     },
 }

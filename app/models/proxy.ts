@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon'
 import { BaseModel, column, computed } from '@adonisjs/lucid/orm'
+import encryption from '@adonisjs/core/services/encryption'
 
 export default class Proxy extends BaseModel {
   @column({ isPrimary: true })
@@ -14,7 +15,11 @@ export default class Proxy extends BaseModel {
   @column()
   declare username?: string
 
-  @column()
+  @column({
+    serializeAs: null,
+    prepare: (value: string) => encryption.encrypt(value),
+    consume: (value: string) => encryption.decrypt<string>(value)
+  })
   declare password?: string
 
   @column()

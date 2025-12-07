@@ -60,16 +60,28 @@ export default class ProxyAdd extends BaseCommand {
         const isActive = !this.inactive
 
         try {
-            const proxy = await Proxy.create({
-                host,
+            // Use updateOrCreate: if proxy exists, update password
+            // Unique key: host + port + scheme + username
+            const searchPayload: Record<string, any> = {
+                host: host!,
                 port: portNumber,
-                scheme,
+                scheme: scheme!,
+            }
+
+            if (username) {
+                searchPayload.username = username
+            }
+
+            const proxy = await Proxy.updateOrCreate(searchPayload, {
+                host: host!,
+                port: portNumber,
+                scheme: scheme!,
                 username,
                 password,
                 isActive,
             })
 
-            this.logger.success(`Proxy added successfully: ${proxy.scheme}://${proxy.host}:${proxy.port}`)
+            this.logger.success(`Proxy saved successfully: ${proxy.scheme}://${proxy.host}:${proxy.port}`)
             this.logger.info(`Proxy ID: ${proxy.id}`)
         } catch (error) {
             this.logger.error(`Failed to add proxy: ${error.message}`)

@@ -75,22 +75,19 @@ export default class ProxyImport extends BaseCommand {
 
             for (const proxy of proxies) {
                 try {
-                    // Check for duplicates
-                    const existing = await Proxy.query()
-                        .where('host', proxy.host)
-                        .where('port', proxy.port)
-                        .where('scheme', proxy.scheme)
-                        .first()
-
-                    if (existing) {
-                        skipped++
-                        this.logger.debug(
-                            `Skipping duplicate: ${proxy.scheme}://${proxy.host}:${proxy.port}`
-                        )
-                        continue
+                    // Use updateOrCreate: if proxy exists, update credentials
+                    // Unique key: host + port + scheme + username
+                    const searchPayload: Record<string, any> = {
+                        host: proxy.host,
+                        port: proxy.port,
+                        scheme: proxy.scheme,
                     }
 
-                    await Proxy.create({
+                    if (proxy.username) {
+                        searchPayload.username = proxy.username
+                    }
+
+                    const savedProxy = await Proxy.updateOrCreate(searchPayload, {
                         host: proxy.host,
                         port: proxy.port,
                         scheme: proxy.scheme,
@@ -100,7 +97,7 @@ export default class ProxyImport extends BaseCommand {
                     })
 
                     imported++
-                    this.logger.debug(`Imported: ${proxy.scheme}://${proxy.host}:${proxy.port}`)
+                    this.logger.debug(`Saved: ${savedProxy.scheme}://${savedProxy.host}:${savedProxy.port}`)
                 } catch (error) {
                     this.logger.error(`Failed to import proxy: ${error.message}`)
                 }

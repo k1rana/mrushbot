@@ -8,6 +8,8 @@ export default class DatabaseProxyDriver implements ProxyDriver {
         return proxies.map((proxy): ProxyConfig => {
             return {
                 server: proxy.server,
+                username: proxy.username,
+                password: proxy.password,
             }
         })
     }

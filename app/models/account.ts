@@ -5,6 +5,8 @@ import { cuid } from '@adonisjs/core/helpers'
 import encryption from '@adonisjs/core/services/encryption'
 
 export default class Account extends BaseModel {
+  static selfAssignPrimaryKey = true
+
   @column({ isPrimary: true })
   declare id: string
 
@@ -24,10 +26,11 @@ export default class Account extends BaseModel {
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime
 
+  @column.dateTime()
+  declare deletedAt: DateTime | null
+
   @beforeCreate()
   static assignId(account: Account) {
-    if (!account.id) {
-      account.id = cuid()
-    }
+    account.id = cuid()
   }
 }

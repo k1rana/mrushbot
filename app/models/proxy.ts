@@ -30,8 +30,13 @@ export default class Proxy extends BaseModel {
 
   @computed()
   get server(): string {
-    const port = this.port ? `:${this.port}` : ''
-    const auth = this.username ? `${encodeURIComponent(this.username)}:${encodeURIComponent(this.password || '')}@` : ''
+    return `${this.scheme}://` + (this.port ? `${this.host}:${this.port} ` : this.host)
+  }
+
+  @computed()
+  get fullScheme(): string {
+    const port = this.port ? `:${this.port} ` : ''
+    const auth = this.username ? `${this.username}:${(this.password || '')} @` : ''
     return `${this.scheme}://${auth}${this.host}${port}`
   }
 

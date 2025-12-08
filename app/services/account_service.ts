@@ -20,7 +20,6 @@ export default class AccountService {
         }
 
         const account = await Account.create({ username, password });
-        account.refresh();
 
         return account;
     }

@@ -10,7 +10,7 @@ import { request } from 'playwright'
 
 export default class ProxyService {
     private driver: ProxyDriver
-    private proxyLock = new Map<string, Promise<boolean>>()
+    private proxyLock: Promise<ProxyConfig | undefined> | null = null
 
     constructor() {
         // Initialize driver based on config
@@ -35,6 +35,26 @@ export default class ProxyService {
      * Get a working proxy, handling rotation and validation.
      */
     async getProxy(): Promise<ProxyConfig | undefined> {
+        // Serialize getProxy calls to prevent race condition
+        // Multiple concurrent calls will wait for the previous one to finish
+        while (this.proxyLock) {
+            await this.proxyLock
+        }
+
+        // Create lock for this getProxy call
+        this.proxyLock = this.getProxyInternal()
+
+        try {
+            return await this.proxyLock
+        } finally {
+            this.proxyLock = null
+        }
+    }
+
+    /**
+     * Internal implementation of getProxy
+     */
+    private async getProxyInternal(): Promise<ProxyConfig | undefined> {
         if (!proxyConfig.enabled) {
             return undefined
         }
@@ -92,11 +112,17 @@ export default class ProxyService {
 
         for (let i = 0; i < candidates.length; i += concurrency) {
             const batch = candidates.slice(i, i + concurrency)
+            const abortController = new AbortController()
 
             try {
                 // Race for the first valid proxy in the batch
                 // We wrap checkProxy to reject on failure so Promise.any works
-                const validProxy = await Promise.any(batch.map(p => this.checkProxyOrReject(p, useStrictRotation)))
+                const validProxy = await Promise.any(
+                    batch.map(p => this.checkProxyOrReject(p, useStrictRotation, abortController.signal))
+                )
+
+                // Abort remaining checks in this batch
+                abortController.abort()
 
                 if (useStrictRotation) {
                     await this.markAsUsed(validProxy)
@@ -105,6 +131,8 @@ export default class ProxyService {
 
             } catch (error) {
                 // AggregateError: All promises rejected
+                // Abort any remaining checks (cleanup)
+                abortController.abort()
                 // This means all proxies in this batch failed and were blacklisted
                 // Continue to next batch
                 continue
@@ -117,49 +145,45 @@ export default class ProxyService {
 
     /**
      * Wrapper for checkProxy that rejects if invalid (for Promise.any)
-     * and handles blacklisting internally with lock for strict rotation
+     * and handles blacklisting internally
      */
-    private async checkProxyOrReject(proxy: ProxyConfig, useStrictRotation: boolean): Promise<ProxyConfig> {
-        const proxyKey = this.getProxyKey(proxy)
-
-        // Lock check: prevent race condition in strict rotation
-        if (useStrictRotation) {
-            const existingLock = this.proxyLock.get(proxyKey)
-            if (existingLock) {
-                // Another thread is checking this proxy, wait and reject
-                await existingLock
-                throw new Error('Proxy already being checked')
-            }
+    private async checkProxyOrReject(proxy: ProxyConfig, _useStrictRotation: boolean, abortSignal: AbortSignal): Promise<ProxyConfig> {
+        // Check if already aborted before starting
+        if (abortSignal.aborted) {
+            throw new Error('Proxy check aborted')
         }
 
-        // Create lock for this proxy
-        const lockPromise = (async () => {
-            try {
-                const isValid = await this.checkProxy(proxy)
-                if (isValid) {
-                    return true
-                } else {
-                    await this.blacklistProxy(proxy)
-                    throw new Error('Proxy failed validation')
-                }
-            } finally {
-                this.proxyLock.delete(proxyKey)
-            }
-        })()
-
-        if (useStrictRotation) {
-            this.proxyLock.set(proxyKey, lockPromise)
+        // Check abort signal before validation
+        if (abortSignal.aborted) {
+            throw new Error('Proxy check aborted')
         }
 
-        await lockPromise
-        return proxy
+        const isValid = await this.checkProxy(proxy, abortSignal)
+
+        // Check abort signal after validation (might have been aborted during check)
+        if (abortSignal.aborted) {
+            throw new Error('Proxy check aborted')
+        }
+
+        if (isValid) {
+            return proxy
+        } else {
+            await this.blacklistProxy(proxy)
+            throw new Error('Proxy failed validation')
+        }
     }
 
     /**
      * Validate a proxy by making a request
      */
-    public async checkProxy(proxy: ProxyConfig): Promise<boolean> {
+    public async checkProxy(proxy: ProxyConfig, abortSignal?: AbortSignal): Promise<boolean> {
         logger.debug(`Validating proxy: ${proxy.server}`)
+
+        // Check if aborted before starting
+        if (abortSignal?.aborted) {
+            logger.debug(`Proxy check aborted before validation: ${proxy.server}`)
+            return false
+        }
 
         try {
             const context = await request.newContext({
@@ -171,12 +195,25 @@ export default class ProxyService {
                 ignoreHTTPSErrors: false, // Strict SSL check to avoid ERR_CERT_AUTHORITY_INVALID
             })
 
+            // Check if aborted after context creation
+            if (abortSignal?.aborted) {
+                await context.dispose()
+                logger.debug(`Proxy check aborted during validation: ${proxy.server}`)
+                return false
+            }
+
             const response = await context.get(proxyConfig.validation.url, {
                 timeout: proxyConfig.validation.timeout,
             })
 
             const isOk = response.ok()
             await context.dispose()
+
+            // Check if aborted after request (might be cancelled while waiting)
+            if (abortSignal?.aborted) {
+                logger.debug(`Proxy check completed but aborted: ${proxy.server}`)
+                return false
+            }
 
             if (isOk) {
                 logger.debug(`Proxy valid: ${proxy.server}`)

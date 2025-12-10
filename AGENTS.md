@@ -85,3 +85,4 @@ d:\Projects\mrushbot
 ## Additional Commands
 - Never use likely or assumptions, if your languange is not trained search on internet by documentation.
 - Be honest, dont be agreeish.
+- Avoid using `page.evaluate()` in Playwright whenever possible. Only use it when there's a honeypot or anti-bot mechanism that prevents normal selectors from working properly. Prefer using native Playwright selectors and methods (e.g., `locator()`, `click()`, `fill()`) as they are more reliable and maintainable.

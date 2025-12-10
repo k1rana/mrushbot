@@ -15,6 +15,7 @@ import SmartUpgradeService from '#services/smart_upgrade/smart_upgrade_service'
 import automationConfig from '#config/automation'
 import { BrowserContext } from 'playwright'
 import ColiseumService from '#services/coliseum_service'
+import pLimit from 'p-limit'
 
 export default class AutomationRun extends BaseCommand {
   static commandName = 'automation:run'
@@ -69,11 +70,14 @@ export default class AutomationRun extends BaseCommand {
     const threadCount = automationConfig.threads
     this.logger.info(`Running automation with ${threadCount} concurrent thread(s)`)
 
-    // Process accounts in batches based on thread count
-    for (let i = 0; i < this.accounts.length; i += threadCount) {
-      const batch = this.accounts.slice(i, i + threadCount)
-      await Promise.all(batch.map((account) => this.runAccountAutomation(account)))
-    }
+    const limiter = pLimit(threadCount)
+
+    await Promise.all(
+      this.accounts.map((account) =>
+        limiter(() => this.runAccountAutomation(account))
+      )
+    )
+
   }
 
   async completed() {

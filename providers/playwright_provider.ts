@@ -1,5 +1,5 @@
-import PlaywrightService from '#services/playwright_service'
-import ProxyService from '#services/proxy_service'
+import PlaywrightService from '#services/core/playwright_service'
+import ProxyService from '#services/core/proxy/proxy_service'
 import type { ApplicationService } from '@adonisjs/core/types'
 
 export default class PlaywrightProvider {

@@ -1,5 +1,5 @@
 import type { ApplicationService } from '@adonisjs/core/types'
-import ProxyService from '#services/proxy_service'
+import ProxyService from '#services/core/proxy/proxy_service'
 
 export default class ProxyProvider {
   constructor(protected app: ApplicationService) {}

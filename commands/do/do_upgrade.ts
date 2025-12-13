@@ -1,4 +1,4 @@
-import SmartUpgradeService from '#services/smart_upgrade/smart_upgrade_service'
+import SmartUpgradeService from '#services/progression/smart_upgrade/smart_upgrade_service'
 import { BrowserContext } from 'playwright'
 import BaseDoCommand from '#concerns/base_do_command'
 

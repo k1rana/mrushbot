@@ -1,4 +1,4 @@
-import TaskService from '#services/task_service'
+import TaskService from '#services/progression/task_service'
 import { BrowserContext } from 'playwright'
 import BaseDoCommand from '#concerns/base_do_command'
 

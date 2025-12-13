@@ -1,4 +1,4 @@
-import InventoryService from '#services/inventory_service'
+import InventoryService from '#services/progression/inventory_service'
 import { BrowserContext } from 'playwright'
 import BaseDoCommand from '#concerns/base_do_command'
 

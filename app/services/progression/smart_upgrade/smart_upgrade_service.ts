@@ -5,7 +5,7 @@ import { inject } from '@adonisjs/core'
 import SharpenService from './sharpen_service.js'
 import AmuletService from './amulet_service.js'
 import SkillService from './skill_service.js'
-import TaskService from '#services/task_service'
+import TaskService from '#services/progression/task_service'
 
 @inject()
 export default class SmartUpgradeService {

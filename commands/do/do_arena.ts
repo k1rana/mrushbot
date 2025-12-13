@@ -1,4 +1,4 @@
-import ArenaService from '#services/arena_service'
+import ArenaService from '#services/battle/arena_service'
 import { BrowserContext } from 'playwright'
 import BaseDoCommand from '#concerns/base_do_command'
 

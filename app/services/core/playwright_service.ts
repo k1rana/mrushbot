@@ -3,7 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import app from '@adonisjs/core/services/app'
 import fs from 'node:fs'
 import config from '@adonisjs/core/services/config'
-import ProxyService from '#services/proxy_service'
+import ProxyService from '#services/core/proxy/proxy_service'
 import string from '@adonisjs/core/helpers/string'
 
 // Data type for active session in RAM

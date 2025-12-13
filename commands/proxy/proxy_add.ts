@@ -1,7 +1,7 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import Proxy from '#models/proxy'
-import ProxyService from '#services/proxy_service'
+import ProxyService from '#services/core/proxy/proxy_service'
 import { inject } from '@adonisjs/core'
 
 export default class ProxyAdd extends BaseCommand {

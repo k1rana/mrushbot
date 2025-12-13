@@ -1,4 +1,4 @@
-import ColiseumService from '#services/coliseum_service'
+import ColiseumService from '#services/battle/coliseum_service'
 import { BrowserContext } from 'playwright'
 import BaseDoCommand from '#concerns/base_do_command'
 

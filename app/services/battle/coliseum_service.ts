@@ -1,7 +1,7 @@
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
 import { BrowserContext, Page } from 'playwright'
-import TaskService from './task_service.js'
+import TaskService from '#services/progression/task_service'
 
 @inject()
 export default class ColiseumService {

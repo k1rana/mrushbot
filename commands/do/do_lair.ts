@@ -1,4 +1,4 @@
-import LairService from '#services/lair_service'
+import LairService from '#services/battle/lair_service'
 import { BrowserContext } from 'playwright'
 import BaseDoCommand from '#concerns/base_do_command'
 

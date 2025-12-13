@@ -1,8 +1,8 @@
 import { BaseCommand, flags } from '@adonisjs/core/ace'
 import { CommandOptions } from '@adonisjs/core/types/ace'
 import { BrowserContext } from 'playwright'
-import PlaywrightService from '#services/playwright_service'
-import AuthService from '#services/auth_service'
+import PlaywrightService from '#services/core/playwright_service'
+import AuthService from '#services/account/auth_service'
 import Account from '#models/account'
 
 export default abstract class BaseDoCommand extends BaseCommand {

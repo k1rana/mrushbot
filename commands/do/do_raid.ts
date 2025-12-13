@@ -1,4 +1,4 @@
-import RaidService from '#services/raid_service'
+import RaidService from '#services/battle/raid_service'
 import { BrowserContext } from 'playwright'
 import BaseDoCommand from '#concerns/base_do_command'
 

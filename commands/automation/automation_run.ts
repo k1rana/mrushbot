@@ -10,6 +10,7 @@ import ArenaService from '#services/battle/arena_service'
 import LairService from '#services/battle/lair_service'
 import RaidService from '#services/battle/raid_service'
 import InventoryService from '#services/progression/inventory_service'
+import RarityShopService from '#services/progression/rarity_shop_service'
 import TaskService from '#services/progression/task_service'
 import SmartUpgradeService from '#services/progression/smart_upgrade/smart_upgrade_service'
 import automationConfig from '#config/automation'
@@ -32,6 +33,7 @@ export default class AutomationRun extends BaseCommand {
   private lairService!: LairService
   private raidService!: RaidService
   private inventoryService!: InventoryService
+  private rarityShopService!: RarityShopService
   private taskService!: TaskService
   private smartUpgrade!: SmartUpgradeService
   private coliseumService!: ColiseumService
@@ -44,6 +46,7 @@ export default class AutomationRun extends BaseCommand {
     lairService: LairService,
     raidService: RaidService,
     inventoryService: InventoryService,
+    rarityShopService: RarityShopService,
     taskService: TaskService,
     smartUpgrade: SmartUpgradeService,
     coliseumService: ColiseumService
@@ -54,6 +57,7 @@ export default class AutomationRun extends BaseCommand {
     this.lairService = lairService
     this.raidService = raidService
     this.inventoryService = inventoryService
+    this.rarityShopService = rarityShopService
     this.taskService = taskService
     this.smartUpgrade = smartUpgrade
     this.coliseumService = coliseumService
@@ -113,6 +117,14 @@ export default class AutomationRun extends BaseCommand {
     await this.lairService.run(context)
     await this.raidService.run(context)
     await this.inventoryService.run(context)
+
+    const decisions = await this.rarityShopService.run(context)
+    const boughtEquipment = decisions.filter((d) => d.shouldBuy && d.item.slot).length
+
+    if (boughtEquipment > 0) {
+      await this.inventoryService.run(context)
+    }
+
     await this.smartUpgrade.runUntilComplete(context)
     await this.coliseumService.runUntilComplete(context)
     await this.taskService.run(context)

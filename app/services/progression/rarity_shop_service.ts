@@ -25,13 +25,14 @@ interface BuyDecision {
 
 // Auto-buy patterns (no detail check needed)
 const AUTO_BUY_PATTERNS = [
-  /mithrill/i,
+  /ore/i,
   /buff/i,
   /health\d*/i,
   /attack\d*/i,
   /armor\d*/i,
   /book\d*/i,
   /mazeKey/i,
+  /premium/i,
 ]
 
 // Equipment pattern: {id}_{slot}.png
@@ -48,7 +49,7 @@ const VALID_SLOTS: EquipmentSlot[] = [
   'mainhand',
 ]
 
-const BUDGET_THRESHOLD = 0.27
+const BUDGET_THRESHOLD = 0.27 // 27% of silver
 
 @inject()
 export default class RarityShopService {
@@ -78,7 +79,7 @@ export default class RarityShopService {
       const silver = await this.extractorService.getSilver(page)
       const budget = silver * BUDGET_THRESHOLD
 
-      logger.info(`Silver: ${silver}, Budget (27%): ${Math.floor(budget)}`)
+      logger.info(`Silver: ${silver}, Budget (${BUDGET_THRESHOLD * 100}%): ${Math.floor(budget)}`)
 
       // Parse shop items
       const items = await this.parseShopItems(page)

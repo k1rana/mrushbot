@@ -7,15 +7,12 @@ export default class AccountAdd extends BaseCommand {
   static commandName = 'account:add'
   static description = 'Add a new account to the database'
 
-
   static options: CommandOptions = {
-    startApp: true
+    startApp: true,
   }
 
   @inject()
-  async run(
-    accountService: AccountService
-  ) {
+  async run(accountService: AccountService) {
     const username = await this.prompt.ask('Enter username:')
     const password = await this.prompt.secure('Enter password:')
     try {

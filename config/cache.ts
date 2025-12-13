@@ -10,16 +10,18 @@ const cacheConfig = defineConfig({
 
     default: isRedisConfigured
       ? store()
-        .useL1Layer(drivers.memory())
-        .useL2Layer(drivers.redis({
-          connectionName: 'main',
-        }))
+          .useL1Layer(drivers.memory())
+          .useL2Layer(
+            drivers.redis({
+              connectionName: 'main',
+            })
+          )
       : store().useL1Layer(drivers.memory()),
-  }
+  },
 })
 
 export default cacheConfig
 
 declare module '@adonisjs/cache/types' {
-  interface CacheStores extends InferStores<typeof cacheConfig> { }
+  interface CacheStores extends InferStores<typeof cacheConfig> {}
 }

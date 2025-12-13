@@ -3,10 +3,10 @@ import encryption from '@adonisjs/core/services/encryption'
 import Proxy from '#models/proxy'
 
 export default class extends BaseSchema {
-
   async up() {
     // Get all proxies with non-null passwords
-    const proxies = await this.db.from(Proxy.table)
+    const proxies = await this.db
+      .from(Proxy.table)
       .whereNotNull('password')
       .select('id', 'password')
 
@@ -24,9 +24,7 @@ export default class extends BaseSchema {
           } catch {
             // Plain text, need to encrypt
             const encrypted = encryption.encrypt(proxy.password)
-            await this.db.from(Proxy.table)
-              .where('id', proxy.id)
-              .update({ password: encrypted })
+            await this.db.from(Proxy.table).where('id', proxy.id).update({ password: encrypted })
           }
         })
       )
@@ -35,7 +33,8 @@ export default class extends BaseSchema {
 
   async down() {
     // Get all proxies with non-null passwords (do this before dropping constraint)
-    const proxies = await this.db.from(Proxy.table)
+    const proxies = await this.db
+      .from(Proxy.table)
       .whereNotNull('password')
       .select('id', 'password')
 
@@ -48,9 +47,7 @@ export default class extends BaseSchema {
         batch.map(async (proxy) => {
           try {
             const decrypted = encryption.decrypt<string>(proxy.password)
-            await this.db.from(Proxy.table)
-              .where('id', proxy.id)
-              .update({ password: decrypted })
+            await this.db.from(Proxy.table).where('id', proxy.id).update({ password: decrypted })
           } catch {
             // Already plain text or invalid, skip
           }

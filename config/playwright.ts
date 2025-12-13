@@ -1,5 +1,5 @@
-import env from "#start/env";
+import env from '#start/env'
 
 export default {
-    headless: env.get('PLAYWRIGHT_HEADLESS') ?? true
+  headless: env.get('PLAYWRIGHT_HEADLESS') ?? true,
 }

@@ -18,7 +18,7 @@ export default class Proxy extends BaseModel {
   @column({
     serializeAs: null,
     prepare: (value: string) => encryption.encrypt(value),
-    consume: (value: string) => encryption.decrypt<string>(value)
+    consume: (value: string) => encryption.decrypt<string>(value),
   })
   declare password?: string
 
@@ -36,7 +36,7 @@ export default class Proxy extends BaseModel {
   @computed()
   get fullScheme(): string {
     const port = this.port ? `:${this.port} ` : ''
-    const auth = this.username ? `${this.username}:${(this.password || '')} @` : ''
+    const auth = this.username ? `${this.username}:${this.password || ''} @` : ''
     return `${this.scheme}://${auth}${this.host}${port}`
   }
 

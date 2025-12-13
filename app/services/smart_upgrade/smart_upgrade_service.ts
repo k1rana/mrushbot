@@ -9,110 +9,110 @@ import TaskService from '#services/task_service'
 
 @inject()
 export default class SmartUpgradeService {
-    constructor(
-        private readonly trainingService: TrainingService,
-        private readonly sharpenService: SharpenService,
-        private readonly amuletService: AmuletService,
-        private readonly skillService: SkillService,
-        private readonly taskService: TaskService
-    ) { }
+  constructor(
+    private readonly trainingService: TrainingService,
+    private readonly sharpenService: SharpenService,
+    private readonly amuletService: AmuletService,
+    private readonly skillService: SkillService,
+    private readonly taskService: TaskService
+  ) {}
 
-    async run(context: BrowserContext): Promise<void> {
-        const bestOption = await this.getBestOption(context)
+  async run(context: BrowserContext): Promise<void> {
+    const bestOption = await this.getBestOption(context)
 
-        if (!bestOption) {
-            logger.info('No smart upgrade options exceed the efficiency threshold.')
-            return
-        }
-
-        await this.executeUpgrade(context, bestOption)
+    if (!bestOption) {
+      logger.info('No smart upgrade options exceed the efficiency threshold.')
+      return
     }
 
-    async runUntilComplete(context: BrowserContext): Promise<void> {
-        let iteration = 0
-        const maxIterations = 100 // Safety limit
+    await this.executeUpgrade(context, bestOption)
+  }
 
-        while (iteration < maxIterations) {
-            iteration++
-            logger.info(`Smart Upgrade iteration ${iteration}`)
+  async runUntilComplete(context: BrowserContext): Promise<void> {
+    let iteration = 0
+    const maxIterations = 100 // Safety limit
 
-            const page = await context.newPage()
-            const isTaskAvailable = await this.taskService.checkDailyTask(
-                {
-                    hasTitle: 'attributes',
-                    maxProgress: 3,
-                },
-                page
-            )
-            await page.close()
+    while (iteration < maxIterations) {
+      iteration++
+      logger.info(`Smart Upgrade iteration ${iteration}`)
 
-            logger.info(`Smart Upgrade task availability: ${isTaskAvailable}`)
+      const page = await context.newPage()
+      const isTaskAvailable = await this.taskService.checkDailyTask(
+        {
+          hasTitle: 'attributes',
+          maxProgress: 3,
+        },
+        page
+      )
+      await page.close()
 
-            if (!isTaskAvailable) {
-                logger.info('Smart Upgrade task is on cooldown or not available. Stopping.')
-                return
-            }
+      logger.info(`Smart Upgrade task availability: ${isTaskAvailable}`)
 
-            const bestOption = await this.getBestOption(context)
+      if (!isTaskAvailable) {
+        logger.info('Smart Upgrade task is on cooldown or not available. Stopping.')
+        return
+      }
 
-            if (!bestOption) {
-                logger.info('No smart upgrade options exceed the efficiency threshold. Stopping.')
-                return
-            }
+      const bestOption = await this.getBestOption(context)
 
-            logger.info(
-                `Best option: ${bestOption.param} with efficiency rate ${bestOption.efficiencyRate}`
-            )
+      if (!bestOption) {
+        logger.info('No smart upgrade options exceed the efficiency threshold. Stopping.')
+        return
+      }
 
-            await this.executeUpgrade(context, bestOption)
+      logger.info(
+        `Best option: ${bestOption.param} with efficiency rate ${bestOption.efficiencyRate}`
+      )
 
-            // Small delay between iterations
-            await context.newPage().then((p) => p.waitForTimeout(1000).then(() => p.close()))
-        }
+      await this.executeUpgrade(context, bestOption)
 
-        logger.warn(`Reached maximum iterations (${maxIterations}). Stopping.`)
+      // Small delay between iterations
+      await context.newPage().then((p) => p.waitForTimeout(1000).then(() => p.close()))
     }
 
-    private async getBestOption(context: BrowserContext) {
-        const [trainMeta, sharpenMeta, amuletMeta, skillMeta] = await Promise.all([
-            this.trainingService.calculateEfficiencyRate(context),
-            this.sharpenService.calculateEfficiencyRate(context),
-            this.amuletService.calculateEfficiencyRate(context),
-            this.skillService.calculateEfficiencyRate(context),
-        ])
+    logger.warn(`Reached maximum iterations (${maxIterations}). Stopping.`)
+  }
 
-        const allMeta = [...trainMeta, ...sharpenMeta, ...amuletMeta, ...skillMeta]
-            .filter((meta) => meta.isExceedThreshold)
-            .sort((a, b) => b.efficiencyRate - a.efficiencyRate)
+  private async getBestOption(context: BrowserContext) {
+    const [trainMeta, sharpenMeta, amuletMeta, skillMeta] = await Promise.all([
+      this.trainingService.calculateEfficiencyRate(context),
+      this.sharpenService.calculateEfficiencyRate(context),
+      this.amuletService.calculateEfficiencyRate(context),
+      this.skillService.calculateEfficiencyRate(context),
+    ])
 
-        return allMeta[0]
+    const allMeta = [...trainMeta, ...sharpenMeta, ...amuletMeta, ...skillMeta]
+      .filter((meta) => meta.isExceedThreshold)
+      .sort((a, b) => b.efficiencyRate - a.efficiencyRate)
+
+    return allMeta[0]
+  }
+
+  private async executeUpgrade(context: BrowserContext, bestOption: { param: string }) {
+    const [key, value] = bestOption.param.split(':')
+
+    const page = await context.newPage()
+
+    try {
+      switch (key) {
+        case 'train':
+          await this.trainingService.upgrade(value, page)
+          break
+
+        case 'sharpen':
+          await this.sharpenService.upgrade(value, page)
+          break
+
+        case 'amulet':
+          await this.amuletService.upgrade(page)
+          break
+
+        case 'skill':
+          await this.skillService.upgrade(value, page)
+          break
+      }
+    } finally {
+      await page.close()
     }
-
-    private async executeUpgrade(context: BrowserContext, bestOption: { param: string }) {
-        const [key, value] = bestOption.param.split(':')
-
-        const page = await context.newPage()
-
-        try {
-            switch (key) {
-                case 'train':
-                    await this.trainingService.upgrade(value, page)
-                    break
-
-                case 'sharpen':
-                    await this.sharpenService.upgrade(value, page)
-                    break
-
-                case 'amulet':
-                    await this.amuletService.upgrade(page)
-                    break
-
-                case 'skill':
-                    await this.skillService.upgrade(value, page)
-                    break
-            }
-        } finally {
-            await page.close()
-        }
-    }
+  }
 }

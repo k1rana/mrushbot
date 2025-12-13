@@ -58,7 +58,8 @@ export default class AutomationRun extends BaseCommand {
     this.smartUpgrade = smartUpgrade
     this.coliseumService = coliseumService
 
-    this.accounts = (await this.accountService.list()).map((acc) => ({
+    const accountsList = await this.accountService.list()
+    this.accounts = accountsList.map((acc) => ({
       username: acc.username,
       password: acc.password,
     }))
@@ -73,11 +74,8 @@ export default class AutomationRun extends BaseCommand {
     const limiter = pLimit(threadCount)
 
     await Promise.all(
-      this.accounts.map((account) =>
-        limiter(() => this.runAccountAutomation(account))
-      )
+      this.accounts.map((account) => limiter(() => this.runAccountAutomation(account)))
     )
-
   }
 
   async completed() {

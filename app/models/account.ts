@@ -1,4 +1,3 @@
-
 import { DateTime } from 'luxon'
 import { BaseModel, column, beforeCreate } from '@adonisjs/lucid/orm'
 import { cuid } from '@adonisjs/core/helpers'
@@ -16,7 +15,7 @@ export default class Account extends BaseModel {
   @column({
     serializeAs: null,
     prepare: (value: string) => encryption.encrypt(value),
-    consume: (value: string) => encryption.decrypt<string>(value)
+    consume: (value: string) => encryption.decrypt<string>(value),
   })
   declare password: string
 

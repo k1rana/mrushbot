@@ -4,12 +4,11 @@ import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 
 export default class AuthCheck extends BaseCommand {
-
   static commandName = 'auth:check'
   static description = 'Check user credentials against mrush.net'
 
   static options: CommandOptions = {
-    startApp: true
+    startApp: true,
   }
 
   @flags.string({ description: 'Username for authentication', required: false })
@@ -18,11 +17,10 @@ export default class AuthCheck extends BaseCommand {
   @flags.string({ description: 'Pasword for authentication', required: false })
   declare password: string
 
-  private isValid: boolean = false;
+  private isValid: boolean = false
 
   @inject()
   async run(authService: AuthService) {
-
     if (!this.username) {
       this.username = await this.prompt.ask('Enter your username:')
     }
@@ -36,9 +34,9 @@ export default class AuthCheck extends BaseCommand {
       return
     }
 
-    const spinner = this.logger.await('Checking credentials');
+    const spinner = this.logger.await('Checking credentials')
 
-    spinner.start();
+    spinner.start()
 
     this.isValid = await authService.checkCredentials(this.username, this.password)
 
@@ -52,6 +50,6 @@ export default class AuthCheck extends BaseCommand {
   }
 
   isValidCredential(): boolean {
-    return this.isValid;
+    return this.isValid
   }
 }

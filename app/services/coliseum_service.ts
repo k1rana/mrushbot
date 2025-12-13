@@ -5,7 +5,7 @@ import TaskService from './task_service.js'
 
 @inject()
 export default class ColiseumService {
-  constructor(private readonly taskService: TaskService) { }
+  constructor(private readonly taskService: TaskService) {}
 
   private readonly selectors = {
     newMatchBtn: 'a.ubtn.green:has-text("New Match")',
@@ -46,10 +46,10 @@ export default class ColiseumService {
 
         logger.info(`Starting coliseum battles... (iteration ${currentIteration})`)
         await this.executeBattleLoop(page)
-        await page.close();
+        await page.close()
       } catch (error) {
         logger.error(`Coliseum service error: ${error?.message}`)
-        break;
+        break
       } finally {
         await page.close()
       }
@@ -111,7 +111,7 @@ export default class ColiseumService {
 
     logger.info('Starting new match...')
     await newMatchBtn.click()
-    await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => { })
+    await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {})
 
     return true
   }
@@ -281,7 +281,7 @@ export default class ColiseumService {
       })
 
       if (targetBtn) {
-        ; (targetBtn as HTMLElement).click()
+        ;(targetBtn as HTMLElement).click()
         return true
       }
 

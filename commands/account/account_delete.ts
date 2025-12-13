@@ -8,33 +8,31 @@ export default class AccountDelete extends BaseCommand {
   static description = 'Delete one or multiple account based on database'
 
   static options: CommandOptions = {
-    startApp: true
+    startApp: true,
   }
 
   @inject()
-  async run(
-    accountService: AccountService
-  ) {
-    const accounts = await accountService.list();
+  async run(accountService: AccountService) {
+    const accounts = await accountService.list()
 
     const selectedIds = await this.prompt.multiple(
-      "Please select one or more account to delete",
+      'Please select one or more account to delete',
       accounts.map((value) => ({
         name: value.id,
-        hint: value.username
+        hint: value.username,
       }))
     )
 
     if (selectedIds.length < 1) {
       this.logger.error('No account(s) was selected')
-      return;
+      return
     }
 
-    const spinner = this.logger.await('Deleting selected accounts');
-    spinner.start();
-    await accountService.delete(selectedIds);
-    spinner.stop();
+    const spinner = this.logger.await('Deleting selected accounts')
+    spinner.start()
+    await accountService.delete(selectedIds)
+    spinner.stop()
 
-    this.logger.info('Selected accounts deleted successfully');
+    this.logger.info('Selected accounts deleted successfully')
   }
 }

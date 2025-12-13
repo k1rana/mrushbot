@@ -22,10 +22,7 @@ export default abstract class BaseDoCommand extends BaseCommand {
   /**
    * The main automation logic that child classes must implement
    */
-  protected abstract executeAutomation(
-    context: BrowserContext,
-    ...services: any[]
-  ): Promise<void>
+  protected abstract executeAutomation(context: BrowserContext, ...services: any[]): Promise<void>
 
   /**
    * Get the list of services to inject for this command
@@ -187,7 +184,7 @@ export default abstract class BaseDoCommand extends BaseCommand {
         password: account.password,
       }
     }
-  }  /**
+  } /**
    * Validate credentials against the authentication service
    */
   private async validateCredentials(

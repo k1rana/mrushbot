@@ -35,7 +35,7 @@ export default class AmuletService implements BaseSmartUpgrade {
 
       const meta = await this.extractorService.extractMeta(page)
 
-      const finalGain = statGain * 3 + expBonusGain / 1.5 + silverBonusGain / 1.5
+      const finalGain = statGain * 3 + expBonusGain / 4 + silverBonusGain / 4
 
       // Amulet price is always in gold
       const isExceedThreshold = this.efficiencyCalc.isExceedThreshold(0.35, meta.gold, price)

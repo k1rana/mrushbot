@@ -28,9 +28,23 @@ export default class SkillService implements BaseSmartUpgrade {
       const skillInfos = await this.extractSkillInfo(page)
       const meta = await this.extractorService.extractMeta(page)
 
-      for (const { cost, currency, name } of skillInfos) {
+      for (const { cost, currency, name, currentLevel } of skillInfos) {
+        // Base gain: 5 stat + 2 benefit = 7
+        let gain = 5 + 2
+
+        // 🎯 TROPHY BOOST: Skill level 0 (first unlock) gets 5x boost
+        // This makes skills like Fury lv1 (50 gold) competitive with mid-tier training
+        // So it gets executed AFTER cheap silver upgrades, but BEFORE expensive gold ones
+        // Needed for Troll Trophy: "Upgrade the Fury skill to level 1" (internal id often 'rage')
+        if (
+          currentLevel === 0 &&
+          (name.toLowerCase() === 'fury' || name.toLowerCase() === 'rage')
+        ) {
+          gain *= 5 // 7 * 5 = 35, efficiency ~ 0.002 (competes with training lv15)
+        }
+
         const efficiencyRate = this.efficiencyCalc.calculate(
-          5 + 2, // 5 point for stat upgrade, 2 point for the benefits,
+          gain,
           currency === 'gold' ? this.efficiencyCalc.calcGoldValue(meta.level, cost) : cost
         )
 

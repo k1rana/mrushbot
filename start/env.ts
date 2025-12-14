@@ -40,4 +40,13 @@ export default await Env.create(new URL('../', import.meta.url), {
   PROXY_GEONODE_ANONYMITY: Env.schema.string.optional(),
 
   AUTOMATION_THREADS: Env.schema.number.optional(),
+
+  // Scheduled Events Defaults
+  SCHEDULED_INVASION_ENABLED: Env.schema.boolean.optional(),
+  SCHEDULED_TOH_ENABLED: Env.schema.boolean.optional(),
+  SCHEDULED_TOC_ENABLED: Env.schema.boolean.optional(),
+  SCHEDULED_CW_ENABLED: Env.schema.boolean.optional(),
+  SCHEDULED_TI_ENABLED: Env.schema.boolean.optional(),
+  SCHEDULED_SOT_ENABLED: Env.schema.boolean.optional(),
+  SCHEDULED_BFT_ENABLED: Env.schema.boolean.optional(),
 })

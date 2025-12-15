@@ -1,4 +1,4 @@
-import { BaseCommand, args } from '@adonisjs/core/ace'
+import { BaseCommand, args, flags } from '@adonisjs/core/ace'
 import ace from '@adonisjs/core/services/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { inject } from '@adonisjs/core'
@@ -6,12 +6,12 @@ import AuthCheck from '../auth/auth_check.js'
 import PlaywrightService from '#services/core/playwright_service'
 import ScheduledEventService from '#services/core/scheduled_event_service'
 import ScheduledEventAccount, { type ScheduledEventName } from '#models/scheduled_event_account'
-import automationConfig from '#config/automation'
 import { BrowserContext } from 'playwright'
 import pLimit from 'p-limit'
 
-// Import scheduled event services
-import InvasionService from '#services/battle/invasion_service'
+// Lazy import types for services
+import type InvasionService from '#services/battle/invasion_service'
+import type TohService from '#services/battle/toh_service'
 
 export default class ScheduledRun extends BaseCommand {
   static commandName = 'scheduled:run'
@@ -24,21 +24,19 @@ export default class ScheduledRun extends BaseCommand {
   @args.string({ required: false, description: 'Event name (e.g., invasion, toh, toc)' })
   declare eventName?: string
 
+  @flags.number({ description: 'Number of threads to use' })
+  declare threads?: number
+
   private playwrightService!: PlaywrightService
   private scheduledEventService!: ScheduledEventService
-
-  // Event services
-  private invasionService!: InvasionService
 
   @inject()
   async prepare(
     playwrightService: PlaywrightService,
-    scheduledEventService: ScheduledEventService,
-    invasionService: InvasionService
+    scheduledEventService: ScheduledEventService
   ) {
     this.playwrightService = playwrightService
     this.scheduledEventService = scheduledEventService
-    this.invasionService = invasionService
   }
 
   async run() {
@@ -62,7 +60,7 @@ export default class ScheduledRun extends BaseCommand {
     )
 
     // Step 3: Run with concurrency limit
-    const threadCount = automationConfig.threads
+    const threadCount = this.threads || 99
     const limiter = pLimit(threadCount)
 
     await Promise.all(
@@ -129,19 +127,29 @@ export default class ScheduledRun extends BaseCommand {
     }
   }
 
+  /**
+   * Execute event with lazy-loaded service.
+   * Services are only imported and instantiated when actually needed,
+   * reducing memory footprint when running specific events.
+   */
   private async executeEvent(
     context: BrowserContext,
     eventName: ScheduledEventName
   ): Promise<void> {
     switch (eventName) {
-      case 'invasion':
-        await this.invasionService.run(context)
+      case 'invasion': {
+        const { default: InvasionServiceClass } = await import('#services/battle/invasion_service')
+        const invasionService: InvasionService = await this.app.container.make(InvasionServiceClass)
+        await invasionService.run(context)
         break
+      }
 
-      case 'toh':
-        // TODO: Implement TOH service
-        this.logger.warning('Tournament of Heroes service not yet implemented.')
+      case 'toh': {
+        const { default: TohServiceClass } = await import('#services/battle/toh_service')
+        const tohService: TohService = await this.app.container.make(TohServiceClass)
+        await tohService.run(context)
         break
+      }
 
       case 'toc':
         // TODO: Implement TOC service

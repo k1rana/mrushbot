@@ -5,18 +5,33 @@ import { BrowserContext, Page } from 'playwright'
 @inject()
 export default class TohService {
   private readonly selectors = {
-    // Pre-battle
+    // Pre-battle states
     takePartBtn: 'a.ubtn.green:has-text("Take part")',
     takePartDisabled: 'span.ubtn.grey:has-text("Take part")',
-    requirementText: 'div.cntr.small.grey1:has-text("Participation requires")',
+    requirementText: 'div.cntr.small.grey1',
     refreshBtn: 'a.ubtn.green:has-text("Refresh")',
     signedUpText: 'text=You have successfully signed up for the battle',
     tournamentTimer: '#timer_tournament_start',
+
+    // Stage/round waiting
+    stageWaitTimer: '#timer_tournament_wait',
+    stageBeginning: 'span.win',
+    waitingForBattles: 'text=Please wait for all battles to end',
+    battlesUnderway: 'text=Battles underway',
+
     // Battle
     hpBar: 'div.prg-green',
     actionCooldown: '#progressBar',
     battleLog: 'div.mb10.mlr10.lwhite.lft div.small',
-    resultPage: 'text=Results',
+    playersInBattle: 'text=Players in battle',
+
+    // Result states
+    claimRewardBtn: 'a.ubtn.green:has-text("Claim reward")',
+    didNotPass: 'text=Your hero did not pass',
+    proceedFurther: 'text=proceed further',
+
+    // Final
+    winner: 'div.cntr.mb5.win:has-text("Winner")',
   } as const
 
   private readonly config = {
@@ -48,16 +63,25 @@ export default class TohService {
       // 1. Cannot join: Exit if requirements not met
       if (await this.handleCannotJoin(page)) break
 
-      // 2. Idle: Take part if available
+      // 2. Tournament completed: Show final results and exit
+      if (await this.handleTournamentCompleted(page)) break
+
+      // 3. Defeated: Claim reward and exit
+      if (await this.handleDefeatState(page)) break
+
+      // 4. Idle: Take part if available
       if (await this.handleIdleState(page)) continue
 
-      // 3. Waiting: Refresh until started
+      // 5. Waiting (signed up): Refresh until started
       if (await this.handleWaitingState(page)) continue
 
-      // 4. Result: Battle ended
-      if (await this.handleResultState(page)) break
+      // 6. Stage waiting (1/4 final, semi, final beginning): Refresh until battle
+      if (await this.handleStageWaiting(page)) continue
 
-      // 5. Battle: Fight in progress
+      // 7. Waiting for other battles to end: Refresh
+      if (await this.handleWaitingNextRound(page)) continue
+
+      // 8. Battle: Fight in progress
       if (await this.handleBattleState(page)) continue
 
       await page.waitForTimeout(500)
@@ -65,20 +89,27 @@ export default class TohService {
   }
 
   private async handleCannotJoin(page: Page): Promise<boolean> {
-    // Check if Take part button is grey/disabled
     const disabledBtn = page.locator(this.selectors.takePartDisabled)
     if (!(await disabledBtn.isVisible())) return false
+
+    // Check if it's a novice tournament restriction (not a real blocker)
+    const noviceText = await page.locator('text=Just for novices').isVisible()
+    if (noviceText) {
+      logger.info('[TOH] Novice tournament - attributes too high, skipping')
+      return true
+    }
 
     // Get requirement text if available
     const reqText = page.locator(this.selectors.requirementText)
     if (await reqText.isVisible()) {
       const text = await reqText.innerText().catch(() => '')
-      logger.info(`[TOH] Cannot join: ${text.trim()}`)
-    } else {
-      logger.info('[TOH] Cannot join tournament (requirements not met)')
+      if (text.includes('requires')) {
+        logger.info(`[TOH] Cannot join: ${text.trim()}`)
+        return true
+      }
     }
 
-    return true
+    return false
   }
 
   private async handleIdleState(page: Page): Promise<boolean> {
@@ -94,35 +125,76 @@ export default class TohService {
   }
 
   private async handleWaitingState(page: Page): Promise<boolean> {
+    // Check if signed up and waiting for tournament to start
+    const signedUp = await page.locator(this.selectors.signedUpText).isVisible()
     const refreshBtn = page.locator(this.selectors.refreshBtn)
-    if (!(await refreshBtn.isVisible())) return false
+
+    if (!signedUp && !(await refreshBtn.isVisible())) return false
+
+    // Must have tournament start timer (not stage wait timer)
+    const hasStartTimer = await page.locator(this.selectors.tournamentTimer).isVisible()
+    if (!hasStartTimer) return false
 
     // Log timer if available
-    const remainingTime = await this.getTimerText(page)
+    const remainingTime = await this.getTimerText(page, this.selectors.tournamentTimer)
     if (remainingTime) {
-      logger.info(`[TOH] Waiting... ${remainingTime}`)
+      logger.info(`[TOH] Waiting for tournament... ${remainingTime}`)
     }
 
-    // Wait random 5-10 seconds before refresh
-    const waitMs = this.getRandomWait()
-    logger.info(`[TOH] Refreshing in ${Math.round(waitMs / 1000)}s...`)
-    await page.waitForTimeout(waitMs)
+    return await this.refreshAndWait(page)
+  }
 
-    // Click refresh if still visible
-    if (!(await refreshBtn.isVisible())) {
-      logger.info('[TOH] State changed during wait')
-      return false
-    }
+  private async handleStageWaiting(page: Page): Promise<boolean> {
+    // Check for stage beginning text (1/4 final, semi-final, final)
+    const stageTimer = page.locator(this.selectors.stageWaitTimer)
+    if (!(await stageTimer.isVisible())) return false
 
-    try {
-      await Promise.race([refreshBtn.click({ timeout: 2000 }), page.waitForTimeout(2000)])
-      await page.waitForLoadState('domcontentloaded', { timeout: 5000 })
-      logger.info('[TOH] Refreshed')
-      return true
-    } catch {
-      logger.error('[TOH] Refresh failed')
-      return false
-    }
+    const stageText = await page
+      .locator(this.selectors.stageBeginning)
+      .first()
+      .innerText()
+      .catch(() => '')
+    const timerText = await this.getTimerText(page, this.selectors.stageWaitTimer)
+
+    logger.info(`[TOH] ${stageText} is beginning! ${timerText || ''}`)
+
+    return await this.refreshAndWait(page)
+  }
+
+  private async handleWaitingNextRound(page: Page): Promise<boolean> {
+    // Check for "Please wait for all battles to end"
+    const waitingText = await page.locator(this.selectors.waitingForBattles).isVisible()
+    const battlesUnderway = await page.locator(this.selectors.battlesUnderway).isVisible()
+
+    if (!waitingText && !battlesUnderway) return false
+
+    logger.info('[TOH] Waiting for other battles to end...')
+
+    return await this.refreshAndWait(page)
+  }
+
+  private async handleDefeatState(page: Page): Promise<boolean> {
+    const claimBtn = page.locator(this.selectors.claimRewardBtn)
+    if (!(await claimBtn.isVisible())) return false
+
+    logger.info('[TOH] Eliminated - claiming reward and exiting...')
+    await claimBtn.click()
+    await page.waitForLoadState('domcontentloaded')
+
+    return true
+  }
+
+  private async handleTournamentCompleted(page: Page): Promise<boolean> {
+    // Check for winner announcement (tournament fully completed)
+    const hasWinner = await page.locator(this.selectors.winner).isVisible()
+    if (!hasWinner) return false
+
+    // No claim button means we already claimed or just spectating
+    const claimBtn = page.locator(this.selectors.claimRewardBtn)
+    if (await claimBtn.isVisible()) return false
+
+    logger.info('[TOH] Tournament completed!')
+    return true
   }
 
   private async handleBattleState(page: Page): Promise<boolean> {
@@ -161,16 +233,32 @@ export default class TohService {
     return true
   }
 
-  private async handleResultState(page: Page): Promise<boolean> {
-    const hasResults = await page.locator(this.selectors.resultPage).first().isVisible()
-    if (!hasResults) return false
+  private async refreshAndWait(page: Page): Promise<boolean> {
+    const refreshBtn = page.locator(this.selectors.refreshBtn)
+    if (!(await refreshBtn.isVisible())) return false
 
-    logger.info('[TOH] Tournament battle completed!')
-    return true
+    const waitMs = this.getRandomWait()
+    logger.info(`[TOH] Refreshing in ${Math.round(waitMs / 1000)}s...`)
+    await page.waitForTimeout(waitMs)
+
+    if (!(await refreshBtn.isVisible())) {
+      logger.info('[TOH] State changed during wait')
+      return false
+    }
+
+    try {
+      await Promise.race([refreshBtn.click({ timeout: 2000 }), page.waitForTimeout(2000)])
+      await page.waitForLoadState('domcontentloaded', { timeout: 5000 })
+      logger.info('[TOH] Refreshed')
+      return true
+    } catch {
+      logger.error('[TOH] Refresh failed')
+      return false
+    }
   }
 
-  private async getTimerText(page: Page): Promise<string | null> {
-    const timer = page.locator(this.selectors.tournamentTimer)
+  private async getTimerText(page: Page, selector: string): Promise<string | null> {
+    const timer = page.locator(selector)
     if (await timer.isVisible()) {
       return await timer.innerText().catch(() => null)
     }

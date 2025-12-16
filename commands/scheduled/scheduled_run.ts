@@ -12,6 +12,7 @@ import pLimit from 'p-limit'
 // Lazy import types for services
 import type InvasionService from '#services/battle/invasion_service'
 import type TohService from '#services/battle/toh_service'
+import type TreasureIslandService from '#services/battle/treasure_island_service'
 
 export default class ScheduledRun extends BaseCommand {
   static commandName = 'scheduled:run'
@@ -161,10 +162,16 @@ export default class ScheduledRun extends BaseCommand {
         this.logger.warning('Clan Wars service not yet implemented.')
         break
 
-      case 'treasure_island':
-        // TODO: Implement Treasure Island service
-        this.logger.warning('Treasure Island service not yet implemented.')
+      case 'treasure_island': {
+        const { default: TreasureIslandServiceClass } = await import(
+          '#services/battle/treasure_island_service'
+        )
+        const treasureIslandService: TreasureIslandService = await this.app.container.make(
+          TreasureIslandServiceClass
+        )
+        await treasureIslandService.run(context)
         break
+      }
 
       case 'siege_of_towers':
         // TODO: Implement Siege of Towers service

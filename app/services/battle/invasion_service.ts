@@ -1,5 +1,6 @@
 import logger from '@adonisjs/core/services/logger'
 import { BrowserContext, Page } from 'playwright'
+import TimerParserService from '../utils/timer_parser.js'
 
 /**
  * InvasionService handles the full automation of the daily Invasion event.
@@ -186,14 +187,14 @@ export default class InvasionService {
 
     const timerTextRaw = await timerLocator.innerText().catch(() => '')
     const timerText = timerTextRaw.trim()
-    // Format: "Battle will begin in: 21h 46m" vs "Battle will begin in: 8m 2s"
+    // Format: "2d 10m", "21h 46m", "8m 2s", "45s", etc.
 
     if (timerText.includes('Battle will begin in:')) {
-      const hoursMatch = timerText.match(/(\d+)\s*h/)
-      const hours = hoursMatch ? Number.parseInt(hoursMatch[1], 10) : 0
+      const timerParser = new TimerParserService()
 
-      // If more than 1 hour remaining, it's the next day's event
-      if (hours > 1) {
+      // If more than 30 minutes remaining, skip - battle is too far away
+      if (!timerParser.isWithinThreshold(timerText, 30)) {
+        logger.info(`[INVASION] Battle too far away (${timerText}), skipping...`)
         return true
       }
     }

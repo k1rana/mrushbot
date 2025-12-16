@@ -1,6 +1,7 @@
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
 import { BrowserContext, Page } from 'playwright'
+import TimerParserService from '../utils/timer_parser.js'
 
 @inject()
 export default class TohService {
@@ -138,6 +139,14 @@ export default class TohService {
     // Log timer if available
     const remainingTime = await this.getTimerText(page, this.selectors.tournamentTimer)
     if (remainingTime) {
+      const timerParser = new TimerParserService()
+
+      // Sign up only available 15 min before battle - skip if too far
+      if (!timerParser.isWithinThreshold(remainingTime, 15)) {
+        logger.info(`[TOH] Battle too far away (${remainingTime}), skipping...`)
+        return false // Return false to exit loop
+      }
+
       logger.info(`[TOH] Waiting for tournament... ${remainingTime}`)
     }
 

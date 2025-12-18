@@ -7,10 +7,20 @@ import DatabaseProxyDriver from './database_driver.js'
 import logger from '@adonisjs/core/services/logger'
 import cache from '@adonisjs/cache/services/main'
 import { request } from 'playwright'
+import { Mutex } from 'async-mutex'
+
+// Represents a caller waiting for a proxy
+interface ProxyWaiter {
+  resolve: (proxy: ProxyConfig | undefined) => void
+  reject: (error: Error) => void
+}
 
 export default class ProxyService {
   private driver: ProxyDriver
-  private proxyLock: Promise<ProxyConfig | undefined> | null = null
+  private stackMutex = new Mutex()
+  private validatedProxyStack: ProxyConfig[] = []
+  private waiters: ProxyWaiter[] = []
+  private validationInProgress = false
 
   constructor() {
     // Initialize driver based on config
@@ -33,43 +43,116 @@ export default class ProxyService {
 
   /**
    * Get a working proxy, handling rotation and validation.
+   * Concurrent callers will either:
+   * 1. Get a proxy from stack immediately
+   * 2. Wait for validation to produce a proxy (non-blocking for other callers)
    */
   async getProxy(): Promise<ProxyConfig | undefined> {
-    // Serialize getProxy calls to prevent race condition
-    // Multiple concurrent calls will wait for the previous one to finish
-    while (this.proxyLock) {
-      await this.proxyLock
+    // 1. Try to get from validated stack first (fast path with mutex)
+    const stackProxy = await this.tryPopFromStack()
+    if (stackProxy) {
+      logger.debug(
+        `Returning proxy from stack: ${stackProxy.server} (${this.validatedProxyStack.length} remaining)`
+      )
+      return stackProxy
     }
 
-    // Create lock for this getProxy call
-    this.proxyLock = this.getProxyInternal()
+    // 2. Stack is empty - either join existing validation or start new one
+    if (!this.validationInProgress) {
+      // Start validation in background (non-blocking)
+      this.startValidation()
+    }
 
-    try {
-      return await this.proxyLock
-    } finally {
-      this.proxyLock = null
+    // 3. Wait for a proxy to become available
+    return this.waitForProxy()
+  }
+
+  /**
+   * Try to pop a proxy from the stack (thread-safe)
+   */
+  private async tryPopFromStack(): Promise<ProxyConfig | undefined> {
+    return this.stackMutex.runExclusive(() => {
+      if (this.validatedProxyStack.length > 0) {
+        return this.validatedProxyStack.shift()
+      }
+      return undefined
+    })
+  }
+
+  /**
+   * Push a proxy to the stack and notify a waiter (thread-safe)
+   */
+  private async pushToStackAndNotify(proxy: ProxyConfig): Promise<void> {
+    await this.stackMutex.runExclusive(() => {
+      // If there's a waiter, give proxy directly to them
+      if (this.waiters.length > 0) {
+        const waiter = this.waiters.shift()!
+        waiter.resolve(proxy)
+        logger.debug(`Gave proxy directly to waiter: ${proxy.server}`)
+      } else {
+        // No waiters, add to stack
+        this.validatedProxyStack.push(proxy)
+        logger.debug(
+          `Added proxy to stack: ${proxy.server} (total: ${this.validatedProxyStack.length})`
+        )
+      }
+    })
+  }
+
+  /**
+   * Wait for a proxy to become available
+   */
+  private waitForProxy(): Promise<ProxyConfig | undefined> {
+    return new Promise((resolve, reject) => {
+      this.waiters.push({ resolve, reject })
+    })
+  }
+
+  /**
+   * Notify all remaining waiters that no proxy is available
+   */
+  private notifyWaitersNoProxy(): void {
+    while (this.waiters.length > 0) {
+      const waiter = this.waiters.shift()!
+      waiter.resolve(undefined)
     }
   }
 
   /**
-   * Internal implementation of getProxy
+   * Start background validation process
    */
-  private async getProxyInternal(): Promise<ProxyConfig | undefined> {
+  private startValidation(): void {
+    this.validationInProgress = true
+    this.runValidation()
+      .catch((error: Error) => {
+        logger.error('Proxy validation error:', error)
+      })
+      .finally(() => {
+        this.validationInProgress = false
+        // Notify any remaining waiters that validation is done
+        this.notifyWaitersNoProxy()
+      })
+  }
+
+  /**
+   * Run validation process - validates proxies and pushes valid ones to stack/waiters
+   */
+  private async runValidation(): Promise<void> {
     if (!proxyConfig.enabled) {
-      return undefined
+      return
     }
 
     const allProxies = await this.driver.getProxies()
     if (allProxies.length === 0) {
       logger.warn('Proxy enabled but no proxies found in driver.')
-      return undefined
+      return
     }
 
     // 0. Filter by Scheme (Only/Except)
     const filteredProxies = this.filterByScheme(allProxies)
     if (filteredProxies.length === 0) {
       logger.warn('No proxies matched the scheme filter.')
-      return undefined
+      return
     }
 
     // 1. Filter out blacklisted proxies
@@ -77,7 +160,7 @@ export default class ProxyService {
 
     if (availableProxies.length === 0) {
       logger.warn('All proxies are currently blacklisted.')
-      return undefined
+      return
     }
 
     // 2. Determine candidates based on rotation strategy
@@ -107,73 +190,31 @@ export default class ProxyService {
       ;[candidates[i], candidates[j]] = [candidates[j], candidates[i]]
     }
 
-    // 3. Pick a candidate and validate (Optimized with Concurrency)
+    // 3. Validate proxies concurrently and push valid ones to stack/waiters
     const concurrency = proxyConfig.validation.concurrency || 10
 
     for (let i = 0; i < candidates.length; i += concurrency) {
       const batch = candidates.slice(i, i + concurrency)
-      const abortController = new AbortController()
 
-      try {
-        // Race for the first valid proxy in the batch
-        // We wrap checkProxy to reject on failure so Promise.any works
-        const validProxy = await Promise.any(
-          batch.map((p) => this.checkProxyOrReject(p, useStrictRotation, abortController.signal))
-        )
-
-        // Abort remaining checks in this batch
-        abortController.abort()
-
-        if (useStrictRotation) {
-          await this.markAsUsed(validProxy)
-        }
-        return validProxy
-      } catch (error) {
-        // AggregateError: All promises rejected
-        // Abort any remaining checks (cleanup)
-        abortController.abort()
-        // This means all proxies in this batch failed and were blacklisted
-        // Continue to next batch
-        continue
-      }
+      // Run all proxy checks in parallel - each valid one goes to stack/waiter immediately
+      await Promise.all(
+        batch.map(async (proxy) => {
+          const isValid = await this.checkProxy(proxy)
+          if (isValid) {
+            if (useStrictRotation) {
+              await this.markAsUsed(proxy)
+            }
+            // Push to stack or notify waiter immediately
+            await this.pushToStackAndNotify(proxy)
+          } else {
+            // Blacklist failed proxy
+            await this.blacklistProxy(proxy)
+          }
+        })
+      )
     }
 
-    logger.error('No working proxies found after checking candidates.')
-    return undefined
-  }
-
-  /**
-   * Wrapper for checkProxy that rejects if invalid (for Promise.any)
-   * and handles blacklisting internally
-   */
-  private async checkProxyOrReject(
-    proxy: ProxyConfig,
-    _useStrictRotation: boolean,
-    abortSignal: AbortSignal
-  ): Promise<ProxyConfig> {
-    // Check if already aborted before starting
-    if (abortSignal.aborted) {
-      throw new Error('Proxy check aborted')
-    }
-
-    // Check abort signal before validation
-    if (abortSignal.aborted) {
-      throw new Error('Proxy check aborted')
-    }
-
-    const isValid = await this.checkProxy(proxy, abortSignal)
-
-    // Check abort signal after validation (might have been aborted during check)
-    if (abortSignal.aborted) {
-      throw new Error('Proxy check aborted')
-    }
-
-    if (isValid) {
-      return proxy
-    } else {
-      await this.blacklistProxy(proxy)
-      throw new Error('Proxy failed validation')
-    }
+    logger.debug('Proxy validation batch completed')
   }
 
   /**

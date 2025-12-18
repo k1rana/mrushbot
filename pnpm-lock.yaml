@@ -20,6 +20,9 @@ importers:
       '@adonisjs/redis':
         specifier: ^9.2.0
         version: 9.2.0(@adonisjs/core@6.19.1(@adonisjs/assembler@7.8.2(typescript@5.8.3)))
+      async-mutex:
+        specifier: ^0.5.0
+        version: 0.5.0
       better-sqlite3:
         specifier: ^12.4.6
         version: 12.4.6

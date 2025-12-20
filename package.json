@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "license": "proprietary",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node bin/server.js",
     "build": "node ace build",

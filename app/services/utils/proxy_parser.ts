@@ -38,11 +38,21 @@ export default class ProxyParser {
    * Detect CSV delimiter from sample lines
    */
   private static detectDelimiter(sampleLines: string[]): string | null {
+    // If all sample lines look like URLs, skip CSV detection entirely
+    const allLinesAreUrls = sampleLines.every((line) => {
+      const trimmed = line.trim()
+      return trimmed.includes('://') || this.isHostPattern(trimmed.split(':')[0])
+    })
+    if (allLinesAreUrls) return null
+
     // Include ':' but with lower priority due to host:port ambiguity
     const delimiters = [',', ';', '\t', '|', ':']
     const scores = new Map<string, number>()
 
     for (const line of sampleLines) {
+      // Skip URL-like lines from delimiter scoring
+      if (line.includes('://')) continue
+
       for (const delimiter of delimiters) {
         const fields = line.split(delimiter)
 

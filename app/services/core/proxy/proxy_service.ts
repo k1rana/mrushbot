@@ -1,9 +1,8 @@
 import { ProxyDriver, ProxyConfig } from '#types/proxy'
 import { proxyConfig } from '#config/proxy'
 import StaticProxyDriver from './static_driver.js'
-import ProxiflyDriver from './proxifly_driver.js'
-import GeonodeDriver from './geonode_driver.js'
 import DatabaseProxyDriver from './database_driver.js'
+import UrlDriver from './url_driver.js'
 import logger from '@adonisjs/core/services/logger'
 import cache from '@adonisjs/cache/services/main'
 import { request } from 'playwright'
@@ -25,14 +24,11 @@ export default class ProxyService {
   constructor() {
     // Initialize driver based on config
     switch (proxyConfig.driver) {
-      case 'proxifly':
-        this.driver = new ProxiflyDriver()
-        break
-      case 'geonode':
-        this.driver = new GeonodeDriver()
-        break
       case 'database':
         this.driver = new DatabaseProxyDriver()
+        break
+      case 'url':
+        this.driver = new UrlDriver()
         break
       case 'static':
       default:
@@ -51,8 +47,8 @@ export default class ProxyService {
     // 1. Try to get from validated stack first (fast path with mutex)
     const stackProxy = await this.tryPopFromStack()
     if (stackProxy) {
-      logger.debug(
-        `Returning proxy from stack: ${stackProxy.server} (${this.validatedProxyStack.length} remaining)`
+      logger.info(
+        `Returning proxy from stack: ${stackProxy.server} (${stackProxy.username || 'no-auth'}) - ${this.validatedProxyStack.length} remaining`
       )
       return stackProxy
     }
@@ -88,12 +84,14 @@ export default class ProxyService {
       if (this.waiters.length > 0) {
         const waiter = this.waiters.shift()!
         waiter.resolve(proxy)
-        logger.debug(`Gave proxy directly to waiter: ${proxy.server}`)
+        logger.info(
+          `Gave proxy directly to waiter: ${proxy.server} (${proxy.username || 'no-auth'})`
+        )
       } else {
         // No waiters, add to stack
         this.validatedProxyStack.push(proxy)
         logger.debug(
-          `Added proxy to stack: ${proxy.server} (total: ${this.validatedProxyStack.length})`
+          `Added proxy to stack: ${proxy.server} (${proxy.username || 'no-auth'}) - total: ${this.validatedProxyStack.length}`
         )
       }
     })
@@ -221,16 +219,20 @@ export default class ProxyService {
    * Validate a proxy by making a request
    */
   public async checkProxy(proxy: ProxyConfig, abortSignal?: AbortSignal): Promise<boolean> {
-    logger.debug(`Validating proxy: ${proxy.server}`)
+    logger.debug(`Validating proxy: ${proxy.server} (${proxy.username || 'no-auth'})`)
 
     // Check if aborted before starting
     if (abortSignal?.aborted) {
-      logger.debug(`Proxy check aborted before validation: ${proxy.server}`)
+      logger.debug(
+        `Proxy check aborted before validation: ${proxy.server} (${proxy.username || 'no-auth'})`
+      )
       return false
     }
 
+    let context: Awaited<ReturnType<typeof request.newContext>> | null = null
+
     try {
-      const context = await request.newContext({
+      context = await request.newContext({
         proxy: {
           server: proxy.server,
           username: proxy.username,
@@ -241,8 +243,9 @@ export default class ProxyService {
 
       // Check if aborted after context creation
       if (abortSignal?.aborted) {
-        await context.dispose()
-        logger.debug(`Proxy check aborted during validation: ${proxy.server}`)
+        logger.debug(
+          `Proxy check aborted during validation: ${proxy.server} (${proxy.username || 'no-auth'})`
+        )
         return false
       }
 
@@ -251,24 +254,34 @@ export default class ProxyService {
       })
 
       const isOk = response.ok()
-      await context.dispose()
 
       // Check if aborted after request (might be cancelled while waiting)
       if (abortSignal?.aborted) {
-        logger.debug(`Proxy check completed but aborted: ${proxy.server}`)
+        logger.debug(
+          `Proxy check completed but aborted: ${proxy.server} (${proxy.username || 'no-auth'})`
+        )
         return false
       }
 
       if (isOk) {
-        logger.debug(`Proxy valid: ${proxy.server}`)
+        logger.info(`Proxy valid: ${proxy.server} (${proxy.username || 'no-auth'})`)
         return true
       } else {
-        logger.debug(`Proxy validation failed (status ${response.status()}): ${proxy.server}`)
+        logger.debug(
+          `Proxy validation failed (status ${response.status()}): ${proxy.server} (${proxy.username || 'no-auth'})`
+        )
         return false
       }
     } catch (error) {
-      logger.debug(`Proxy connection failed: ${proxy.server} - ${error.message}`)
+      logger.debug(
+        `Proxy connection failed: ${proxy.server} (${proxy.username || 'no-auth'}) - ${error.message}`
+      )
       return false
+    } finally {
+      // Always dispose context to prevent memory leaks
+      if (context) {
+        await context.dispose().catch(() => {})
+      }
     }
   }
 
@@ -310,7 +323,7 @@ export default class ProxyService {
 
   private async blacklistProxy(proxy: ProxyConfig) {
     const key = `proxy_blacklist:${this.getProxyKey(proxy)}`
-    logger.info(`Blacklisting proxy: ${proxy.server}`)
+    logger.info(`Blacklisting proxy: ${proxy.server} (${proxy.username || 'no-auth'})`)
     await cache.set({
       key,
       value: 'blacklisted',

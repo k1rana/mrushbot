@@ -43,26 +43,19 @@ export const proxyConfig = {
       // Format: "protocol://user:pass@host:port" or "host:port"
       list: env.get('PROXY_STATIC_LIST', '').split(',').filter(Boolean),
     },
-    proxifly: {
-      url: 'https://raw.githubusercontent.com/proxifly/free-proxy-list/refs/heads/main/proxies/all/data.txt',
+    url: {
+      // Multiple URLs supported, separated by |||
+      // Example: "https://url1.com/proxies.txt|||https://url2.com/list.txt"
+      urls: env
+        .get(
+          'PROXY_URL_SOURCE',
+          'https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/all.txt'
+        )
+        .split('|||')
+        .map((u) => u.trim())
+        .filter(Boolean),
       cacheDuration: 60 * 12, // 12 hours in minutes
-    },
-    geonode: {
-      url: 'https://proxylist.geonode.com/api/proxy-list',
-      cacheDuration: 60 * 12, // 12 hours in minutes
-      limit: 500,
-      page: 1,
-      google: false,
-      sortBy: 'lastChecked',
-      sortType: 'desc',
-      country: env.get('PROXY_GEONODE_COUNTRY', ''), // 2 char ISO code (e.g., 'US', 'SG')
-      speed: env.get('PROXY_GEONODE_SPEED', 'fast') as 'slow' | 'medium' | 'fast', // slow, medium, fast
-      uptime: env.get('PROXY_GEONODE_UPTIME', 75), // 0-100
-      anonymity: env.get('PROXY_GEONODE_ANONYMITY', '') as
-        | 'elite'
-        | 'transparent'
-        | 'anonymous'
-        | '', // elite, transparent, anonymous
+      defaultScheme: env.get('PROXY_URL_DEFAULT_SCHEME', 'http'), // Default scheme for proxies without scheme
     },
   },
 }

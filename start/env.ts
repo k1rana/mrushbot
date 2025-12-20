@@ -34,10 +34,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   PROXY_DYNAMIC_URL: Env.schema.string.optional({ format: 'url' }),
   PROXY_SCHEME_ONLY: Env.schema.string.optional(), // Comma separated: http,https,socks5
   PROXY_SCHEME_EXCEPT: Env.schema.string.optional(), // Comma separated: socks4
-  PROXY_GEONODE_COUNTRY: Env.schema.string.optional(),
-  PROXY_GEONODE_SPEED: Env.schema.string.optional(),
-  PROXY_GEONODE_UPTIME: Env.schema.number.optional(),
-  PROXY_GEONODE_ANONYMITY: Env.schema.string.optional(),
+  PROXY_URL_SOURCE: Env.schema.string.optional(), // Multiple URLs separated by |||
+  PROXY_URL_DEFAULT_SCHEME: Env.schema.string.optional(),
 
   AUTOMATION_THREADS: Env.schema.number.optional(),
 

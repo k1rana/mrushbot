@@ -75,6 +75,15 @@ export default class RarityShopService {
       await page.goto('https://mrush.net/rarityShop')
       await page.waitForLoadState('domcontentloaded')
 
+      // Wait for shop items to be visible
+      await page
+        .locator('div.inbl.rs_lot')
+        .first()
+        .waitFor({ state: 'visible', timeout: 10000 })
+        .catch(() => {
+          logger.debug('No shop items visible after 10s')
+        })
+
       // Get current silver
       const silver = await this.extractorService.getSilver(page)
       const budget = silver * BUDGET_THRESHOLD
@@ -82,10 +91,16 @@ export default class RarityShopService {
       logger.info(`Silver: ${silver}, Budget (${BUDGET_THRESHOLD * 100}%): ${Math.floor(budget)}`)
 
       // Parse shop items
+      logger.debug('Parsing shop items...')
       const items = await this.parseShopItems(page)
+      logger.debug(`Found ${items.length} items in shop`)
 
       // Evaluate all items first
-      for (const item of items) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        logger.debug(
+          `[${i + 1}/${items.length}] Evaluating: ${item.name} (${item.slot || 'non-equipment'})`
+        )
         const decision = await this.evaluateItem(page, item, equippedMap, budget)
         allDecisions.push(decision)
       }
@@ -162,40 +177,56 @@ export default class RarityShopService {
   }
 
   private async parseLot(lot: Locator): Promise<ShopItem | null> {
-    // Get detail link and name
-    const link = lot.locator('a.white[href*="rarityShop/desc"]')
-    const href = await link.getAttribute('href').catch(() => null)
-    const name = await link.innerText().catch(() => '')
-    if (!href || !name) return null
+    const TIMEOUT = 5000 // 5 seconds max
 
-    // Get image
-    const img = lot.locator('div.cntr.mb5 img')
-    const imageUrl = await img.getAttribute('src').catch(() => '')
-    if (!imageUrl) return null
+    try {
+      // Check if already purchased - skip these
+      const purchasedText = await lot.locator('text=Purchased').count()
+      if (purchasedText > 0) {
+        return null // Already purchased, skip
+      }
 
-    // Get price button
-    const priceBtn = lot.locator('a.ubtn[href*="rarityShop/desc"]')
-    const priceHtml = await priceBtn.innerHTML().catch(() => '')
+      // Get detail link and name
+      const link = lot.locator('a.white[href*="rarityShop/desc"]')
+      const href = await link.getAttribute('href', { timeout: TIMEOUT })
+      const name = await link.innerText({ timeout: TIMEOUT })
+      if (!href || !name) return null
 
-    // Parse currency
-    const currency = priceHtml.includes('gold.png') ? 'gold' : 'silver'
+      // Get image
+      const img = lot.locator('div.cntr.mb5 img')
+      const imageUrl = await img.getAttribute('src', { timeout: TIMEOUT })
+      if (!imageUrl) return null
 
-    // Parse price
-    const priceMatch = priceHtml.match(/>(\d+[.,]?\d*[km]?)</i)
-    const price = priceMatch ? this.extractorService.parseNumber(priceMatch[1]) : 0
+      // Get price button
+      const priceBtn = lot.locator('a.ubtn[href*="rarityShop/desc"]')
+      const priceBtnCount = await priceBtn.count()
+      if (priceBtnCount === 0) return null // No buy button, skip
 
-    // Extract ID from href
-    const idMatch = href.match(/id=(\d+)/)
-    const id = idMatch ? idMatch[1] : ''
+      const priceHtml = await priceBtn.innerHTML({ timeout: TIMEOUT })
 
-    // Check if equipment
-    const slotMatch = imageUrl.match(EQUIPMENT_PATTERN)
-    const slot =
-      slotMatch && VALID_SLOTS.includes(slotMatch[2] as EquipmentSlot)
-        ? (slotMatch[2] as EquipmentSlot)
-        : undefined
+      // Parse currency
+      const currency = priceHtml.includes('gold.png') ? 'gold' : 'silver'
 
-    return { id, name, detailUrl: href, imageUrl, price, currency, slot }
+      // Parse price
+      const priceMatch = priceHtml.match(/>(\d+[.,]?\d*[km]?)</i)
+      const price = priceMatch ? this.extractorService.parseNumber(priceMatch[1]) : 0
+
+      // Extract ID from href
+      const idMatch = href.match(/id=(\d+)/)
+      const id = idMatch ? idMatch[1] : ''
+
+      // Check if equipment
+      const slotMatch = imageUrl.match(EQUIPMENT_PATTERN)
+      const slot =
+        slotMatch && VALID_SLOTS.includes(slotMatch[2] as EquipmentSlot)
+          ? (slotMatch[2] as EquipmentSlot)
+          : undefined
+
+      return { id, name, detailUrl: href, imageUrl, price, currency, slot }
+    } catch (error) {
+      logger.debug(`Failed to parse lot: ${error.message}`)
+      return null
+    }
   }
 
   private async evaluateItem(
@@ -240,73 +271,83 @@ export default class RarityShopService {
     item: ShopItem,
     equipped: Map<EquipmentSlot, EquippedItem>
   ): Promise<BuyDecision> {
-    // Go to detail page
-    await page.goto(`https://mrush.net${item.detailUrl}`)
-    await page.waitForLoadState('domcontentloaded')
+    try {
+      // Go to detail page
+      logger.debug(`Navigating to detail: ${item.detailUrl}`)
+      await page.goto(`https://mrush.net${item.detailUrl}`, { timeout: 15000 })
+      await page.waitForLoadState('domcontentloaded', { timeout: 10000 })
+      logger.debug('Detail page loaded')
 
-    // Parse level/maxLevel from detail
-    const raritySpan = page.locator('span[class^="q"]')
-    const text = await raritySpan.innerText().catch(() => '')
-    const match = text.match(/\[(\d+)\/(\d+)\]/)
+      // Parse level/maxLevel from detail
+      const raritySpan = page.locator('span[class^="q"]')
+      const text = await raritySpan.innerText().catch(() => '')
+      const match = text.match(/\[(\d+)\/(\d+)\]/)
 
-    if (!match) {
+      if (!match) {
+        await page.goto('https://mrush.net/rarityShop')
+        await page.waitForLoadState('domcontentloaded')
+        return { item, shouldBuy: false, reason: 'Cannot parse level info' }
+      }
+
+      const shopLevel = Number.parseInt(match[1], 10)
+      const shopMaxLevel = Number.parseInt(match[2], 10)
+
+      // Get equipped item for this slot
+      const equippedItem = equipped.get(item.slot!)
+
+      // Back to shop
       await page.goto('https://mrush.net/rarityShop')
       await page.waitForLoadState('domcontentloaded')
-      return { item, shouldBuy: false, reason: 'Cannot parse level info' }
-    }
 
-    const shopLevel = Number.parseInt(match[1], 10)
-    const shopMaxLevel = Number.parseInt(match[2], 10)
-
-    // Get equipped item for this slot
-    const equippedItem = equipped.get(item.slot!)
-
-    // Back to shop
-    await page.goto('https://mrush.net/rarityShop')
-    await page.waitForLoadState('domcontentloaded')
-
-    if (!equippedItem) {
-      return {
-        item,
-        shouldBuy: true,
-        reason: `No equipped item in ${item.slot}`,
-        shopLevel,
-        shopMaxLevel,
-      }
-    }
-
-    // Check if shop maxLevel >= equipped maxLevel
-    if (shopMaxLevel < equippedItem.maxLevel) {
-      return {
-        item,
-        shouldBuy: false,
-        reason: `Lower tier (${shopMaxLevel} < ${equippedItem.maxLevel})`,
-        shopLevel,
-        shopMaxLevel,
-      }
-    }
-
-    // Skip rule: if SHOP maxLevel <= 20 and SHOP level is near max (possibly accumulation of useless items)
-    // Threshold: 2 for maxLevel<=10, 1 for maxLevel=20
-    if (shopMaxLevel <= 20) {
-      const threshold = shopMaxLevel <= 10 ? 2 : 1
-      if (shopLevel > shopMaxLevel - threshold) {
+      if (!equippedItem) {
         return {
           item,
-          shouldBuy: false,
-          reason: `Shop item near max (${shopLevel}/${shopMaxLevel}), possibly accumulation of useless items`,
+          shouldBuy: true,
+          reason: `No equipped item in ${item.slot}`,
           shopLevel,
           shopMaxLevel,
         }
       }
-    }
 
-    return {
-      item,
-      shouldBuy: true,
-      reason: `Better tier (shop: ${shopLevel}/${shopMaxLevel}, equipped: ${equippedItem.level}/${equippedItem.maxLevel})`,
-      shopLevel,
-      shopMaxLevel,
+      // Check if shop maxLevel >= equipped maxLevel
+      if (shopMaxLevel < equippedItem.maxLevel) {
+        return {
+          item,
+          shouldBuy: false,
+          reason: `Lower tier (${shopMaxLevel} < ${equippedItem.maxLevel})`,
+          shopLevel,
+          shopMaxLevel,
+        }
+      }
+
+      // Skip rule: if SHOP maxLevel <= 20 and SHOP level is near max (possibly accumulation of useless items)
+      // Threshold: 2 for maxLevel<=10, 1 for maxLevel=20
+      if (shopMaxLevel <= 20) {
+        const threshold = shopMaxLevel <= 10 ? 2 : 1
+        if (shopLevel > shopMaxLevel - threshold) {
+          return {
+            item,
+            shouldBuy: false,
+            reason: `Shop item near max (${shopLevel}/${shopMaxLevel}), possibly accumulation of useless items`,
+            shopLevel,
+            shopMaxLevel,
+          }
+        }
+      }
+
+      return {
+        item,
+        shouldBuy: true,
+        reason: `Better tier (shop: ${shopLevel}/${shopMaxLevel}, equipped: ${equippedItem.level}/${equippedItem.maxLevel})`,
+        shopLevel,
+        shopMaxLevel,
+      }
+    } catch (error) {
+      logger.debug(`Failed to evaluate equipment ${item.name}: ${error.message}`)
+      // Try to go back to shop
+      await page.goto('https://mrush.net/rarityShop').catch(() => {})
+      await page.waitForLoadState('domcontentloaded').catch(() => {})
+      return { item, shouldBuy: false, reason: `Navigation error: ${error.message}` }
     }
   }
 

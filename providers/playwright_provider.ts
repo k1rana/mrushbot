@@ -16,5 +16,6 @@ export default class PlaywrightProvider {
   async shutdown() {
     const service = await this.app.container.make(PlaywrightService)
     await service.shutdown()
+    process.exit(0)
   }
 }

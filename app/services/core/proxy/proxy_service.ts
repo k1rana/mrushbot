@@ -14,12 +14,27 @@ interface ProxyWaiter {
   reject: (error: Error) => void
 }
 
+// Represents a proxy lease (active usage)
+interface ProxyLease {
+  leaseId: string
+  acquiredAt: number // timestamp
+}
+
+// Lease configuration
+const LEASE_CONFIG = {
+  maxConcurrentPerProxy: 2, // Max contexts using same proxy
+  leaseTimeoutMs: 10 * 60 * 1000, // 10 minutes auto-expire
+}
+
 export default class ProxyService {
   private driver: ProxyDriver
   private stackMutex = new Mutex()
   private validatedProxyStack: ProxyConfig[] = []
   private waiters: ProxyWaiter[] = []
   private validationInProgress = false
+
+  // Lease tracking: proxyKey -> active leases
+  private activeLeases: Map<string, ProxyLease[]> = new Map()
 
   constructor() {
     // Initialize driver based on config
@@ -38,29 +53,123 @@ export default class ProxyService {
   }
 
   /**
-   * Get a working proxy, handling rotation and validation.
-   * Concurrent callers will either:
-   * 1. Get a proxy from stack immediately
-   * 2. Wait for validation to produce a proxy (non-blocking for other callers)
+   * Get a working proxy with lease tracking.
+   * Returns proxy and leaseId for later release.
    */
-  async getProxy(): Promise<ProxyConfig | undefined> {
-    // 1. Try to get from validated stack first (fast path with mutex)
-    const stackProxy = await this.tryPopFromStack()
-    if (stackProxy) {
-      logger.info(
-        `Returning proxy from stack: ${stackProxy.server} (${stackProxy.username || 'no-auth'}) - ${this.validatedProxyStack.length} remaining`
-      )
-      return stackProxy
+  async getProxy(): Promise<{ proxy: ProxyConfig; leaseId: string } | undefined> {
+    // 1. Try to find a proxy with available lease slots
+    const leasedProxy = await this.tryGetLeasedProxy()
+    if (leasedProxy) {
+      return leasedProxy
     }
 
-    // 2. Stack is empty - either join existing validation or start new one
+    // 2. Try to get from validated stack (new proxy)
+    const stackProxy = await this.tryPopFromStack()
+    if (stackProxy) {
+      const leaseId = await this.acquireLease(stackProxy)
+      logger.info(
+        `Returning proxy from stack: ${stackProxy.server} (${stackProxy.username || 'no-auth'}) - lease: ${leaseId}`
+      )
+      return { proxy: stackProxy, leaseId }
+    }
+
+    // 3. Stack is empty - either join existing validation or start new one
     if (!this.validationInProgress) {
-      // Start validation in background (non-blocking)
       this.startValidation()
     }
 
-    // 3. Wait for a proxy to become available
-    return this.waitForProxy()
+    // 4. Wait for a proxy to become available
+    const waitedProxy = await this.waitForProxy()
+    if (waitedProxy) {
+      const leaseId = await this.acquireLease(waitedProxy)
+      return { proxy: waitedProxy, leaseId }
+    }
+
+    return undefined
+  }
+
+  /**
+   * Release a proxy lease (call when done using proxy)
+   */
+  async releaseProxy(proxy: ProxyConfig, leaseId: string): Promise<void> {
+    const proxyKey = this.getProxyKey(proxy)
+
+    await this.stackMutex.runExclusive(() => {
+      const leases = this.activeLeases.get(proxyKey) || []
+      const index = leases.findIndex((l) => l.leaseId === leaseId)
+
+      if (index !== -1) {
+        leases.splice(index, 1)
+        logger.debug(
+          `Released lease ${leaseId} for proxy ${proxy.server} - ${leases.length} active`
+        )
+
+        if (leases.length === 0) {
+          this.activeLeases.delete(proxyKey)
+          // Return proxy to stack for reuse
+          this.validatedProxyStack.push(proxy)
+          logger.debug(`Proxy ${proxy.server} returned to stack`)
+        } else {
+          this.activeLeases.set(proxyKey, leases)
+        }
+      }
+    })
+  }
+
+  /**
+   * Try to get a proxy that already has a lease but has available slots
+   */
+  private async tryGetLeasedProxy(): Promise<{ proxy: ProxyConfig; leaseId: string } | undefined> {
+    return this.stackMutex.runExclusive(() => {
+      const now = Date.now()
+
+      for (const [proxyKey, leases] of this.activeLeases.entries()) {
+        // Clean expired leases
+        const validLeases = leases.filter((l) => now - l.acquiredAt < LEASE_CONFIG.leaseTimeoutMs)
+        this.activeLeases.set(proxyKey, validLeases)
+
+        // Check if has available slot
+        if (validLeases.length < LEASE_CONFIG.maxConcurrentPerProxy) {
+          // Find the proxy in stack or reconstruct from key
+          const [server, username] = proxyKey.split('|||')
+          const proxy: ProxyConfig = { server, username: username || undefined }
+
+          const leaseId = this.generateLeaseId()
+          validLeases.push({ leaseId, acquiredAt: now })
+          this.activeLeases.set(proxyKey, validLeases)
+
+          logger.debug(
+            `Reusing proxy ${server} - lease ${leaseId} (${validLeases.length}/${LEASE_CONFIG.maxConcurrentPerProxy})`
+          )
+          return { proxy, leaseId }
+        }
+      }
+
+      return undefined
+    })
+  }
+
+  /**
+   * Acquire a lease for a proxy
+   */
+  private async acquireLease(proxy: ProxyConfig): Promise<string> {
+    const proxyKey = this.getProxyKey(proxy)
+    const leaseId = this.generateLeaseId()
+
+    await this.stackMutex.runExclusive(() => {
+      const leases = this.activeLeases.get(proxyKey) || []
+      leases.push({ leaseId, acquiredAt: Date.now() })
+      this.activeLeases.set(proxyKey, leases)
+    })
+
+    return leaseId
+  }
+
+  /**
+   * Generate unique lease ID
+   */
+  private generateLeaseId(): string {
+    return `lease_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
   }
 
   /**
@@ -190,8 +299,21 @@ export default class ProxyService {
 
     // 3. Validate proxies concurrently and push valid ones to stack/waiters
     const concurrency = proxyConfig.validation.concurrency || 10
+    const BUFFER_SIZE = 3 // Stop validation when we have this many proxies in stack
 
     for (let i = 0; i < candidates.length; i += concurrency) {
+      // Early termination: stop if stack is full and no waiters waiting
+      const shouldStop = await this.stackMutex.runExclusive(() => {
+        return this.validatedProxyStack.length >= BUFFER_SIZE && this.waiters.length === 0
+      })
+
+      if (shouldStop) {
+        logger.info(
+          `Validation stopped early - stack has ${this.validatedProxyStack.length} proxies, no waiters`
+        )
+        break
+      }
+
       const batch = candidates.slice(i, i + concurrency)
 
       // Run all proxy checks in parallel - each valid one goes to stack/waiter immediately
@@ -350,6 +472,6 @@ export default class ProxyService {
   }
 
   private getProxyKey(proxy: ProxyConfig): string {
-    return `${proxy.server}-${proxy.username || ''}`
+    return `${proxy.server}|||${proxy.username || ''}`
   }
 }

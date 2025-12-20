@@ -5,11 +5,13 @@ import fs from 'node:fs'
 import config from '@adonisjs/core/services/config'
 import ProxyService from '#services/core/proxy/proxy_service'
 import string from '@adonisjs/core/helpers/string'
+import { ProxyConfig } from '#types/proxy'
 
 // Data type for active session in RAM
 interface ActiveSession {
   context: BrowserContext
   timer: NodeJS.Timeout
+  proxyLease?: { proxy: ProxyConfig; leaseId: string }
 }
 
 export default class PlaywrightService {
@@ -67,10 +69,10 @@ export default class PlaywrightService {
 
     const browser = await this.getBrowser()
     const storagePath = this.getStoragePath(server, username)
-    const contextOptions = await this.createContextOptions(storagePath)
+    const { options, proxyLease } = await this.createContextOptions(storagePath)
 
-    const context = await browser.newContext(contextOptions)
-    this.registerSession(sessionKey, context)
+    const context = await browser.newContext(options)
+    this.registerSession(sessionKey, context, proxyLease)
 
     return context
   }
@@ -108,29 +110,36 @@ export default class PlaywrightService {
     const deviceKeys = Object.keys(devices)
     const randomDevice = devices[deviceKeys[Math.floor(Math.random() * deviceKeys.length)]]
 
-    const proxy = await this.proxyService.getProxy()
-    const proxyOptions = proxy
+    const proxyLease = await this.proxyService.getProxy()
+    const proxyOptions = proxyLease
       ? {
-          server: proxy.server,
-          username: proxy.username,
-          password: proxy.password,
-          bypass: proxy.bypass,
+          server: proxyLease.proxy.server,
+          username: proxyLease.proxy.username,
+          password: proxyLease.proxy.password,
+          bypass: proxyLease.proxy.bypass,
         }
       : undefined
 
     return {
-      ...randomDevice,
-      storageState: fs.existsSync(storagePath) ? storagePath : undefined,
-      proxy: proxyOptions,
+      options: {
+        ...randomDevice,
+        storageState: fs.existsSync(storagePath) ? storagePath : undefined,
+        proxy: proxyOptions,
+      },
+      proxyLease,
     }
   }
 
   /**
    * Register new session with timer and event listener
    */
-  private registerSession(sessionKey: string, context: BrowserContext): void {
+  private registerSession(
+    sessionKey: string,
+    context: BrowserContext,
+    proxyLease?: { proxy: ProxyConfig; leaseId: string }
+  ): void {
     const timer = this.scheduleCleanup(sessionKey)
-    this.activeSessions.set(sessionKey, { context, timer })
+    this.activeSessions.set(sessionKey, { context, timer, proxyLease })
 
     context.on('page', () => {
       const session = this.activeSessions.get(sessionKey)
@@ -185,6 +194,12 @@ export default class PlaywrightService {
       clearTimeout(session.timer)
       session.context.removeAllListeners()
       await session.context.close()
+
+      // Release proxy lease if exists
+      if (session.proxyLease) {
+        await this.proxyService.releaseProxy(session.proxyLease.proxy, session.proxyLease.leaseId)
+        logger.debug(`Released proxy lease for session ${sessionKey}`)
+      }
     } catch (error) {
       logger.error(`Error closing session ${sessionKey}:`, error)
     } finally {
@@ -221,6 +236,11 @@ export default class PlaywrightService {
           session.context.close(),
           new Promise((resolve) => setTimeout(resolve, 2000)),
         ])
+
+        // Release proxy lease if exists
+        if (session.proxyLease) {
+          await this.proxyService.releaseProxy(session.proxyLease.proxy, session.proxyLease.leaseId)
+        }
       } catch (error) {
         logger.error(`Error closing session ${key}:`, error)
       }

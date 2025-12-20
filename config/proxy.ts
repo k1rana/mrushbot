@@ -6,7 +6,7 @@ export const proxyConfig = {
 
   // Validation settings
   validation: {
-    url: 'https://api.ipify.org?format=json', // URL to check proxy against
+    url: env.get('PROXY_VALIDATION_URL', 'https://api.ipify.org?format=json'), // URL to check proxy against
     timeout: env.get('PROXY_VALIDATION_TIMEOUT', 5000), // 5 seconds
     retries: 1,
     concurrency: 10, // Number of concurrent proxy checks

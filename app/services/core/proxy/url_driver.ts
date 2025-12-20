@@ -3,16 +3,20 @@ import { proxyConfig } from '#config/proxy'
 import ProxyParser from '#services/utils/proxy_parser'
 import cache from '@adonisjs/cache/services/main'
 import logger from '@adonisjs/core/services/logger'
+import { createHash } from 'node:crypto'
 
 export default class UrlDriver implements ProxyDriver {
   async getProxies(): Promise<ProxyConfig[]> {
     const config = proxyConfig.drivers.url
-    const cacheKey = 'proxy_driver_url_list'
+
+    // Hash URLs to create unique cache key - invalidates when URLs change
+    const urlsHash = createHash('md5').update(config.urls.join('|||')).digest('hex').slice(0, 8)
+    const cacheKey = `proxy_driver_url_${urlsHash}`
 
     // Try to get from cache
     const cachedList = await cache.get<ProxyConfig[]>({ key: cacheKey })
     if (cachedList) {
-      logger.debug('Loaded proxies from URL driver cache')
+      logger.debug(`Loaded proxies from URL driver cache (${urlsHash})`)
       return cachedList
     }
 

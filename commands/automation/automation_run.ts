@@ -16,6 +16,7 @@ import SmartUpgradeService from '#services/progression/smart_upgrade/smart_upgra
 import automationConfig from '#config/automation'
 import { BrowserContext } from 'playwright'
 import ColiseumService from '#services/battle/coliseum_service'
+import EventService from '#services/event/event_service'
 import pLimit from 'p-limit'
 
 export default class AutomationRun extends BaseCommand {
@@ -37,6 +38,7 @@ export default class AutomationRun extends BaseCommand {
   private taskService!: TaskService
   private smartUpgrade!: SmartUpgradeService
   private coliseumService!: ColiseumService
+  private eventService!: EventService
 
   @inject()
   async prepare(
@@ -49,7 +51,8 @@ export default class AutomationRun extends BaseCommand {
     rarityShopService: RarityShopService,
     taskService: TaskService,
     smartUpgrade: SmartUpgradeService,
-    coliseumService: ColiseumService
+    coliseumService: ColiseumService,
+    eventService: EventService
   ) {
     this.accountService = accountService
     this.playwrightService = playwrightService
@@ -61,6 +64,7 @@ export default class AutomationRun extends BaseCommand {
     this.taskService = taskService
     this.smartUpgrade = smartUpgrade
     this.coliseumService = coliseumService
+    this.eventService = eventService
 
     const accountsList = await this.accountService.list()
     this.accounts = accountsList.map((acc) => ({
@@ -127,6 +131,7 @@ export default class AutomationRun extends BaseCommand {
 
     await this.smartUpgrade.runUntilComplete(context)
     await this.coliseumService.runUntilComplete(context)
+    await this.eventService.run(context)
     await this.taskService.run(context)
   }
 }

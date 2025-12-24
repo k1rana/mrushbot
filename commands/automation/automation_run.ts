@@ -131,7 +131,7 @@ export default class AutomationRun extends BaseCommand {
 
     await this.smartUpgrade.runUntilComplete(context)
     await this.coliseumService.runUntilComplete(context)
-    await this.eventService.run(context)
     await this.taskService.run(context)
+    await this.eventService.run(context)
   }
 }

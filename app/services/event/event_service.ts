@@ -2,6 +2,7 @@ import { BrowserContext } from 'playwright'
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
 import ChristmasCollectionService from './christmas_collection_service.js'
+import ChristmasQuizService from './christmas_quiz_service.js'
 import { hasBattlePass } from '#types/interfaces/has_battle_pass'
 
 /**
@@ -15,14 +16,17 @@ import { hasBattlePass } from '#types/interfaces/has_battle_pass'
  */
 @inject()
 export default class EventService {
-  constructor(private readonly christmasCollection: ChristmasCollectionService) {}
+  constructor(
+    private readonly christmasCollection: ChristmasCollectionService,
+    private readonly christmasQuiz: ChristmasQuizService
+  ) {}
 
   /**
    * Run all available events.
    * Checks each registered event for availability and runs if active.
    */
   async run(context: BrowserContext): Promise<void> {
-    const events = [this.christmasCollection]
+    const events = [this.christmasCollection, this.christmasQuiz]
 
     logger.info(`[EventService] Checking ${events.length} registered event(s)...`)
 

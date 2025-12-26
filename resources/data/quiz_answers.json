@@ -1,0 +1,45 @@
+{
+  "fallbackAnswer": 2,
+  "answers": [
+    {
+      "keywords": ["Italy", "throwing old things", "window"],
+      "answer": 2,
+      "answerText": "Getting rid of the problems of the outgoing year"
+    },
+    {
+      "keywords": ["snow grain"],
+      "answer": 1,
+      "answerText": "Small hail or frozen sleet"
+    },
+    {
+      "keywords": ["Norwegian", "almond", "hidden"],
+      "answer": 1,
+      "answerText": "Rice porridge"
+    },
+    {
+      "keywords": ["Vasilopita", "coin", "pie"],
+      "answer": 2,
+      "answerText": "In Greece"
+    },
+    {
+      "keywords": ["carry your luck", "out of the house", "NOT do"],
+      "answer": 2,
+      "answerText": "Taking out the trash"
+    },
+    {
+      "keywords": ["chemical element", "sparklers", "bright white glow"],
+      "answer": 2,
+      "answerText": "Magnesium"
+    },
+    {
+      "keywords": ["Gerda", "Snow Queen", "palace"],
+      "answer": 1,
+      "answerText": "A reindeer"
+    },
+    {
+      "keywords": ["hibernates", "longest period"],
+      "answer": 2,
+      "answerText": "Ground squirrel"
+    }
+  ]
+}

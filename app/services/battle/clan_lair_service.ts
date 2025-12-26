@@ -1,0 +1,93 @@
+import { BrowserContext } from 'playwright'
+import logger from '@adonisjs/core/services/logger'
+
+/**
+ * Clan Lair Service - Dragon's Cave battle automation
+ *
+ * Handles clan dragon battles (Green Dragon, Diamond Dragon, etc.)
+ * Similar to LairService but for clan-based dragon events.
+ */
+export default class ClanLairService {
+  async run(browserContext: BrowserContext): Promise<void> {
+    const page = await browserContext.newPage()
+
+    try {
+      await page.goto('https://mrush.net/clan_lair')
+      await page.waitForLoadState('domcontentloaded')
+
+      // Check if still on clan_lair page (not redirected away)
+      const currentUrl = page.url()
+      if (!currentUrl.includes('clan_lair')) {
+        logger.info('[ClanLair] Not available (no clan or event not open)')
+        return
+      }
+
+      // Check for restricted state (7-day clan membership requirement)
+      const restrictedText = page.locator('span.lose', { hasText: 'at least 7 days' })
+      if (await restrictedText.isVisible()) {
+        const text = await restrictedText.innerText()
+        logger.warn(`[ClanLair] Restricted: ${text.replace(/\n/g, ' ').trim()}`)
+        return
+      }
+
+      let attackCount = 0
+
+      while (true) {
+        let actionTaken = false
+
+        // Find Attack buttons (both link and input variants)
+        const attackElements = await page
+          .locator('a.ubtn:has-text("Attack"), input[value="Attack"]')
+          .all()
+
+        for (const element of attackElements) {
+          const isVisible = await element.isVisible()
+
+          if (isVisible) {
+            const boundingBox = await element.boundingBox()
+
+            // Honeypot detection: check if element is in valid viewport position
+            if (
+              boundingBox &&
+              boundingBox.x >= 0 &&
+              boundingBox.y >= 0 &&
+              boundingBox.width > 0 &&
+              boundingBox.height > 0
+            ) {
+              attackCount++
+              logger.info(`[ClanLair] Attacking dragon #${attackCount}...`)
+              await element.click()
+              await page.waitForLoadState('domcontentloaded')
+              actionTaken = true
+              break
+            }
+          }
+        }
+
+        if (actionTaken) continue
+
+        // Check for retreat/done state
+        const retreatNotice = page.locator('div.nr', { hasText: 'You retreated' })
+        if (await retreatNotice.isVisible()) {
+          logger.info(`[ClanLair] Completed - retreated after ${attackCount} attacks`)
+          break
+        }
+
+        // Check for "To the Main Page" button (battle completely done)
+        const mainPageButton = page.locator('a.ubtn:has-text("To the Main Page")')
+        if (await mainPageButton.isVisible()) {
+          logger.info(`[ClanLair] Completed - returned to main page after ${attackCount} attacks`)
+          break
+        }
+
+        // No more actions available
+        logger.info(`[ClanLair] No targets found. Total attacks: ${attackCount}`)
+        break
+      }
+    } catch (error) {
+      logger.error(`[ClanLair] Error: ${error}`)
+    } finally {
+      await page.close()
+    }
+  }
+}

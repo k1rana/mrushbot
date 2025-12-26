@@ -8,6 +8,7 @@ import PlaywrightService from '#services/core/playwright_service'
 import AccountService from '#services/account/account_service'
 import ArenaService from '#services/battle/arena_service'
 import LairService from '#services/battle/lair_service'
+import ClanLairService from '#services/battle/clan_lair_service'
 import RaidService from '#services/battle/raid_service'
 import InventoryService from '#services/progression/inventory_service'
 import RarityShopService from '#services/progression/rarity_shop_service'
@@ -32,6 +33,7 @@ export default class AutomationRun extends BaseCommand {
   private playwrightService!: PlaywrightService
   private arenaService!: ArenaService
   private lairService!: LairService
+  private clanLairService!: ClanLairService
   private raidService!: RaidService
   private inventoryService!: InventoryService
   private rarityShopService!: RarityShopService
@@ -46,6 +48,7 @@ export default class AutomationRun extends BaseCommand {
     playwrightService: PlaywrightService,
     arenaService: ArenaService,
     lairService: LairService,
+    clanLairService: ClanLairService,
     raidService: RaidService,
     inventoryService: InventoryService,
     rarityShopService: RarityShopService,
@@ -58,6 +61,7 @@ export default class AutomationRun extends BaseCommand {
     this.playwrightService = playwrightService
     this.arenaService = arenaService
     this.lairService = lairService
+    this.clanLairService = clanLairService
     this.raidService = raidService
     this.inventoryService = inventoryService
     this.rarityShopService = rarityShopService
@@ -119,6 +123,7 @@ export default class AutomationRun extends BaseCommand {
   private async executeAutomationTasks(context: BrowserContext) {
     await this.arenaService.run(context)
     await this.lairService.run(context)
+    await this.clanLairService.run(context)
     await this.raidService.run(context)
     await this.inventoryService.run(context)
 

@@ -1,13 +1,16 @@
-import { BrowserContext } from 'playwright'
+import { BrowserContext, Page } from 'playwright'
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
 import ChristmasCollectionService from './christmas_collection_service.js'
 import ChristmasQuizService from './christmas_quiz_service.js'
 import { hasBattlePass } from '#types/interfaces/has_battle_pass'
+import { type EventInterface } from '#types/interfaces/event_interface'
 
 /**
  * Main Event Service - orchestrates all game event automations.
  * This is the entry point for event automation, similar to SmartUpgradeService.
+ *
+ * Checks event availability from homepage menu instead of navigating to each event page.
  *
  * Usage in automation:run:
  * ```typescript
@@ -23,21 +26,28 @@ export default class EventService {
 
   /**
    * Run all available events.
-   * Checks each registered event for availability and runs if active.
+   * Checks homepage menu for available event links and runs matching services.
    */
   async run(context: BrowserContext): Promise<void> {
-    const events = [this.christmasCollection, this.christmasQuiz]
+    const events: EventInterface[] = [this.christmasCollection, this.christmasQuiz]
 
     logger.info(`[EventService] Checking ${events.length} registered event(s)...`)
 
     const page = await context.newPage()
 
     try {
+      // Get available events from homepage menu
+      const availablePaths = await this.getAvailableEventsFromHomepage(page)
+      logger.info(
+        `[EventService] Found ${availablePaths.length} event(s) on homepage: ${availablePaths.join(', ')}`
+      )
+
       for (const event of events) {
-        const isAvailable = await event.isAvailable(page)
+        // Check if event path exists in homepage menu
+        const isAvailable = availablePaths.includes(event.eventPath)
 
         if (!isAvailable) {
-          logger.info(`[EventService] ${event.eventPath} not active, skipping`)
+          logger.info(`[EventService] ${event.eventPath} not on homepage, skipping`)
           continue
         }
 
@@ -54,5 +64,31 @@ export default class EventService {
     } finally {
       await page.close()
     }
+  }
+
+  /**
+   * Extract available event paths from homepage menu.
+   * Looks for event links in the menu section (between .hr_g dividers).
+   */
+  private async getAvailableEventsFromHomepage(page: Page): Promise<string[]> {
+    await page.goto('https://mrush.net/')
+    await page.waitForLoadState('domcontentloaded')
+
+    // Get all menu button links (class="mbtn")
+    const links = await page.locator('a.mbtn').all()
+    const paths: string[] = []
+
+    for (const link of links) {
+      const href = await link.getAttribute('href')
+      if (href) {
+        // Extract path without query params (e.g., "/christmasCollection?r=417" -> "christmasCollection")
+        const match = href.match(/^\/([^?/]+)/)
+        if (match) {
+          paths.push(match[1])
+        }
+      }
+    }
+
+    return [...new Set(paths)] // Remove duplicates
   }
 }

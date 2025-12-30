@@ -113,22 +113,33 @@ export default class ChristmasCollectionService
     await page.waitForLoadState('domcontentloaded')
 
     while (true) {
-      // Look for "Open chest" button that does NOT contain gold icon
-      // Free chest: href="/christmasCollection/?buyChest" with text "Open chest" (no gold price)
-      // Paid chest: href="/christmasCollection/?buyChest&forGold=1" with text "Open chest for [gold]199"
-      const freeChestButton = page
-        .locator('a.ubtn.chrcol[href="/christmasCollection/?buyChest"]:has-text("Open chest")')
+      // Find any "Open chest" button
+      // We'll check the href to ensure it's not a paid one (no 'forGold')
+      const chestButton = page
+        .locator('a.ubtn.chrcol:has-text("Open chest")') // Generic locator
         .first()
 
-      if (await freeChestButton.isVisible()) {
-        // Make sure it's not the gold version by checking href doesn't have forGold
-        const href = await freeChestButton.getAttribute('href')
-        if (href && !href.includes('forGold')) {
-          await freeChestButton.click()
+      if (await chestButton.isVisible()) {
+        const href = await chestButton.getAttribute('href')
+
+        // Strict check: Must exist and NOT contain 'forGold' parameter
+        // Regex: /forGold/i matches 'forGold' case-insensitive
+        const isGoldChest = href && /forGold/i.test(href)
+
+        if (href && !isGoldChest) {
+          await chestButton.click()
           openedCount++
           userLogger.info(page, `[ChristmasCollection] Opened free chest #${openedCount}`)
+
+          // Wait for result
           await page.waitForLoadState('domcontentloaded')
+
+          // Optional: Add small delay to prevent rate limits
+          await page.waitForTimeout(500)
           continue
+        } else if (isGoldChest) {
+          userLogger.debug(page, '[ChristmasCollection] Found paid chest, stopping free chest loop')
+          break
         }
       }
 

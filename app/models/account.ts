@@ -12,6 +12,9 @@ export default class Account extends BaseModel {
   @column()
   declare username: string
 
+  @column()
+  declare isActive: boolean
+
   @column({
     serializeAs: null,
     prepare: (value: string) => encryption.encrypt(value),

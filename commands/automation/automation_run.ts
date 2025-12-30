@@ -83,10 +83,13 @@ export default class AutomationRun extends BaseCommand {
     const threadCount = automationConfig.threads
     this.logger.info(`Running automation with ${threadCount} concurrent thread(s)`)
 
+    // Shuffle accounts for randomized execution order
+    const shuffledAccounts = [...this.accounts].sort(() => Math.random() - 0.5)
+
     const limiter = pLimit(threadCount)
 
     await Promise.all(
-      this.accounts.map((account) => limiter(() => this.runAccountAutomation(account)))
+      shuffledAccounts.map((account) => limiter(() => this.runAccountAutomation(account)))
     )
   }
 
@@ -121,6 +124,9 @@ export default class AutomationRun extends BaseCommand {
   }
 
   private async executeAutomationTasks(context: BrowserContext) {
+    // Run event prepare hooks first (may modify per-user config)
+    await this.eventService.prepareAll(context)
+
     await this.arenaService.run(context)
     await this.lairService.run(context)
     await this.clanLairService.run(context)

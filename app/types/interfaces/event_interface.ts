@@ -19,4 +19,10 @@ export interface EventInterface {
    * Should handle all claimable rewards, tasks, etc.
    */
   run(browserContext: BrowserContext): Promise<void>
+
+  /**
+   * Optional: Prepare config before automation tasks run.
+   * Called from event_service.prepareAll() before any tasks execute.
+   */
+  prepare?(username: string): Promise<void>
 }

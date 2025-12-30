@@ -39,6 +39,9 @@ export default await Env.create(new URL('../', import.meta.url), {
   PROXY_URL_DEFAULT_SCHEME: Env.schema.string.optional(),
 
   AUTOMATION_THREADS: Env.schema.number.optional(),
+  MAIN_BATTLE_COOLDOWN_WAIT_SECONDS: Env.schema.number.optional(),
+  COLISEUM_MAX_ITERATIONS: Env.schema.number.optional(),
+  COLISEUM_LIMITED_BY_QUEST: Env.schema.boolean.optional(),
 
   // Scheduled Events Defaults
   SCHEDULED_INVASION_ENABLED: Env.schema.boolean.optional(),

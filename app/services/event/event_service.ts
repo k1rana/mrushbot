@@ -67,6 +67,29 @@ export default class EventService {
   }
 
   /**
+   * Prepare all available events (call prepare hooks).
+   * Should be called before automation tasks execute.
+   */
+  async prepareAll(context: BrowserContext): Promise<void> {
+    const username = context.__ctxUser!
+    const events: EventInterface[] = [this.christmasCollection, this.christmasQuiz]
+    const page = await context.newPage()
+
+    try {
+      const availablePaths = await this.getAvailableEventsFromHomepage(page)
+
+      for (const event of events) {
+        if (availablePaths.includes(event.eventPath) && event.prepare) {
+          logger.info(`[EventService] Preparing: ${event.eventPath}`)
+          await event.prepare(username)
+        }
+      }
+    } finally {
+      await page.close()
+    }
+  }
+
+  /**
    * Extract available event paths from homepage menu.
    * Looks for event links in the menu section (between .hr_g dividers).
    */

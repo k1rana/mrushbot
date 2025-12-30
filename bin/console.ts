@@ -13,6 +13,7 @@
 
 import 'reflect-metadata'
 import { Ignitor, prettyPrintError } from '@adonisjs/core'
+import '#types/browser_context'
 
 /**
  * URL to the application root. AdonisJS need it to resolve

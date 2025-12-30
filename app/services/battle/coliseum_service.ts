@@ -1,7 +1,9 @@
 import { inject } from '@adonisjs/core'
 import logger from '@adonisjs/core/services/logger'
+import config from '@adonisjs/core/services/config'
 import { BrowserContext, Page } from 'playwright'
 import TaskService from '#services/progression/task_service'
+import userConfig from '#services/core/user_config'
 
 @inject()
 export default class ColiseumService {
@@ -30,21 +32,26 @@ export default class ColiseumService {
   } as const
 
   async runUntilComplete(context: BrowserContext): Promise<void> {
+    const username = context.__ctxUser!
+    const maxIterations = config.get<number>('automation.coliseum.maxIterations', 2)
+    const limitedByQuest = await userConfig.get<boolean>(username, 'coliseum.limitedByQuest')
     let currentIteration = 0
 
-    while (currentIteration < this.config.maxIterations) {
+    while (currentIteration < maxIterations) {
       const page = await context.newPage()
       try {
         currentIteration++
 
-        const isAvailable = await this.isTaskAvailable(page)
-        if (!isAvailable) {
-          logger.info('Coliseum tasks unavailable or on cooldown.')
-          await page.close()
-          break
+        if (limitedByQuest) {
+          const isAvailable = await this.isTaskAvailable(page)
+          if (!isAvailable) {
+            logger.info('Coliseum tasks unavailable or on cooldown.')
+            await page.close()
+            break
+          }
         }
 
-        logger.info(`Starting coliseum battles... (iteration ${currentIteration})`)
+        logger.info(`Starting coliseum battles... (iteration ${currentIteration}/${maxIterations})`)
         await this.executeBattleLoop(page)
         await page.close()
       } catch (error) {

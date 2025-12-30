@@ -72,6 +72,7 @@ export default class PlaywrightService {
     const { options, proxyLease } = await this.createContextOptions(storagePath)
 
     const context = await browser.newContext(options)
+    context.__ctxUser = username
     this.registerSession(sessionKey, context, proxyLease)
 
     return context
@@ -141,7 +142,10 @@ export default class PlaywrightService {
     const timer = this.scheduleCleanup(sessionKey)
     this.activeSessions.set(sessionKey, { context, timer, proxyLease })
 
-    context.on('page', () => {
+    context.on('page', (page) => {
+      // Propagate __ctxUser to new pages
+      page.__ctxUser = context.__ctxUser
+
       const session = this.activeSessions.get(sessionKey)
       if (session) {
         this.resetSessionTimer(sessionKey, session)

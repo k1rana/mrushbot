@@ -4,6 +4,7 @@ import logger from '@adonisjs/core/services/logger'
 import { type EventInterface } from '#types/interfaces/event_interface'
 import { HasBattlePass } from '#concerns/has_battle_pass'
 import BaseEventService from '#concerns/base_event_service'
+import userConfig from '#services/core/user_config'
 
 /**
  * Christmas Collection Event Service
@@ -19,6 +20,15 @@ export default class ChristmasCollectionService
   implements EventInterface
 {
   override readonly eventPath = 'christmasCollection'
+
+  /**
+   * Prepare config for this event.
+   * Disables coliseum quest limit when Christmas Collection is active.
+   */
+  async prepare(username: string): Promise<void> {
+    await userConfig.set(username, 'coliseum.limitedByQuest', false)
+    logger.info(`[ChristmasCollection] Disabled coliseum quest limit for ${username}`)
+  }
 
   /**
    * Main automation flow for Christmas Collection event.

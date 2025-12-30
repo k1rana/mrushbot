@@ -1,5 +1,7 @@
 import { BrowserContext } from 'playwright'
 import logger from '@adonisjs/core/services/logger'
+import config from '@adonisjs/core/services/config'
+import TimerParserService from '#services/utils/timer_parser'
 
 /**
  * Clan Lair Service - Dragon's Cave battle automation
@@ -10,6 +12,8 @@ import logger from '@adonisjs/core/services/logger'
 export default class ClanLairService {
   async run(browserContext: BrowserContext): Promise<void> {
     const page = await browserContext.newPage()
+    const timerParser = new TimerParserService()
+    const cooldownThreshold = config.get<number>('automation.mainBattle.cooldownWait', 120)
 
     try {
       await page.goto('https://mrush.net/clan_lair')
@@ -77,6 +81,28 @@ export default class ClanLairService {
         const mainPageButton = page.locator('a.ubtn:has-text("To the Main Page")')
         if (await mainPageButton.isVisible()) {
           logger.info(`[ClanLair] Completed - returned to main page after ${attackCount} attacks`)
+          break
+        }
+
+        // Check for Cooldown
+        const cooldownEl = page.locator('div', { hasText: 'Come back in' }).first()
+        if (await cooldownEl.isVisible()) {
+          const text = await cooldownEl.innerText()
+          const match = text.match(/Come back in\s*([\d\w\s]+)/i)
+
+          if (match) {
+            const cooldownSeconds = timerParser.parseToSeconds(match[1])
+            logger.info(
+              `[ClanLair] Cooldown: ${match[1].replace(/\n/g, ' ').trim()} (${cooldownSeconds}s)`
+            )
+
+            if (cooldownSeconds <= cooldownThreshold) {
+              logger.info(`[ClanLair] Cooldown under threshold (${cooldownThreshold}s), waiting...`)
+              await page.waitForTimeout(cooldownSeconds * 1000 + 5000)
+              await page.reload()
+              continue
+            }
+          }
           break
         }
 

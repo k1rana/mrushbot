@@ -5,7 +5,7 @@ import DatabaseProxyDriver from './database_driver.js'
 import UrlDriver from './url_driver.js'
 import logger from '@adonisjs/core/services/logger'
 import cache from '@adonisjs/cache/services/main'
-import { request } from 'playwright'
+import { request, devices } from 'playwright'
 import { Mutex } from 'async-mutex'
 
 // Represents a caller waiting for a proxy
@@ -354,7 +354,12 @@ export default class ProxyService {
     let context: Awaited<ReturnType<typeof request.newContext>> | null = null
 
     try {
+      const deviceKeys = Object.keys(devices)
+      const randomKey = deviceKeys[Math.floor(Math.random() * deviceKeys.length)]
+      const userAgent = devices[randomKey].userAgent
+
       context = await request.newContext({
+        userAgent,
         proxy: {
           server: proxy.server,
           username: proxy.username,

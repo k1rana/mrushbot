@@ -1,5 +1,5 @@
 import { inject } from '@adonisjs/core'
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { BrowserContext, Page } from 'playwright'
 import TimerParserService from '../utils/timer_parser.js'
 
@@ -53,7 +53,7 @@ export default class TohService {
       await this.executeLoop(page)
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error)
-      logger.error(`[TOH] Error: ${message}`)
+      userLogger.error(page, `[TOH] Error: ${message}`)
     } finally {
       await page.close()
     }
@@ -96,7 +96,7 @@ export default class TohService {
     // Check if it's a novice tournament restriction (not a real blocker)
     const noviceText = await page.locator('text=Just for novices').isVisible()
     if (noviceText) {
-      logger.info('[TOH] Novice tournament - attributes too high, skipping')
+      userLogger.info(page, '[TOH] Novice tournament - attributes too high, skipping')
       return true
     }
 
@@ -105,7 +105,7 @@ export default class TohService {
     if (await reqText.isVisible()) {
       const text = await reqText.innerText().catch(() => '')
       if (text.includes('requires')) {
-        logger.info(`[TOH] Cannot join: ${text.trim()}`)
+        userLogger.info(page, `[TOH] Cannot join: ${text.trim()}`)
         return true
       }
     }
@@ -118,7 +118,7 @@ export default class TohService {
 
     if (!(await takePartBtn.isVisible())) return false
 
-    logger.info('[TOH] Clicking "Take part"...')
+    userLogger.info(page, '[TOH] Clicking "Take part"...')
     await takePartBtn.click()
     await page.waitForLoadState('domcontentloaded')
 
@@ -143,11 +143,11 @@ export default class TohService {
 
       // Sign up only available 15 min before battle - skip if too far
       if (!timerParser.isWithinThreshold(remainingTime, 15)) {
-        logger.info(`[TOH] Battle too far away (${remainingTime}), skipping...`)
+        userLogger.info(page, `[TOH] Battle too far away (${remainingTime}), skipping...`)
         return false // Return false to exit loop
       }
 
-      logger.info(`[TOH] Waiting for tournament... ${remainingTime}`)
+      userLogger.info(page, `[TOH] Waiting for tournament... ${remainingTime}`)
     }
 
     return await this.refreshAndWait(page)
@@ -165,7 +165,7 @@ export default class TohService {
       .catch(() => '')
     const timerText = await this.getTimerText(page, this.selectors.stageWaitTimer)
 
-    logger.info(`[TOH] ${stageText} is beginning! ${timerText || ''}`)
+    userLogger.info(page, `[TOH] ${stageText} is beginning! ${timerText || ''}`)
 
     return await this.refreshAndWait(page)
   }
@@ -177,7 +177,7 @@ export default class TohService {
 
     if (!waitingText && !battlesUnderway) return false
 
-    logger.info('[TOH] Waiting for other battles to end...')
+    userLogger.info(page, '[TOH] Waiting for other battles to end...')
 
     return await this.refreshAndWait(page)
   }
@@ -186,7 +186,7 @@ export default class TohService {
     const claimBtn = page.locator(this.selectors.claimRewardBtn)
     if (!(await claimBtn.isVisible())) return false
 
-    logger.info('[TOH] Eliminated - claiming reward and exiting...')
+    userLogger.info(page, '[TOH] Eliminated - claiming reward and exiting...')
     await claimBtn.click()
     await page.waitForLoadState('domcontentloaded')
 
@@ -202,7 +202,7 @@ export default class TohService {
     const claimBtn = page.locator(this.selectors.claimRewardBtn)
     if (await claimBtn.isVisible()) return false
 
-    logger.info('[TOH] Tournament completed!')
+    userLogger.info(page, '[TOH] Tournament completed!')
     return true
   }
 
@@ -219,22 +219,23 @@ export default class TohService {
 
     const skills = await this.getAvailableSkills(page)
 
-    logger.info(
+    userLogger.info(
+      page,
       `[TOH] HP: ${stats.hpPct}%, CD: ${stats.cooldownPct}%, DMG: ${stats.damageTaken} | Heal: ${skills.hasHeal}, Dodge: ${skills.hasDodge}`
     )
 
     if (stats.hpPct <= this.config.hpHealThreshold && skills.hasHeal) {
-      logger.info(`[TOH] Critical HP! Healing...`)
+      userLogger.info(page, '[TOH] Critical HP! Healing...')
       return await this.safeClickAction(page, 'Healing')
     }
 
     if (stats.damageTaken >= this.config.dodgeThreshold && skills.hasDodge) {
-      logger.info(`[TOH] Under attack! Dodging...`)
+      userLogger.info(page, '[TOH] Under attack! Dodging...')
       return await this.safeClickAction(page, 'Dodge')
     }
 
     if (stats.cooldownPct >= this.config.attackCooldownReady) {
-      logger.info(`[TOH] Attacking...`)
+      userLogger.info(page, '[TOH] Attacking...')
       return await this.safeClickAction(page, 'Attack')
     }
 
@@ -247,21 +248,21 @@ export default class TohService {
     if (!(await refreshBtn.isVisible())) return false
 
     const waitMs = this.getRandomWait()
-    logger.info(`[TOH] Refreshing in ${Math.round(waitMs / 1000)}s...`)
+    userLogger.info(page, `[TOH] Refreshing in ${Math.round(waitMs / 1000)}s...`)
     await page.waitForTimeout(waitMs)
 
     if (!(await refreshBtn.isVisible())) {
-      logger.info('[TOH] State changed during wait')
+      userLogger.info(page, '[TOH] State changed during wait')
       return false
     }
 
     try {
       await Promise.race([refreshBtn.click({ timeout: 2000 }), page.waitForTimeout(2000)])
       await page.waitForLoadState('domcontentloaded', { timeout: 5000 })
-      logger.info('[TOH] Refreshed')
+      userLogger.info(page, '[TOH] Refreshed')
       return true
     } catch {
-      logger.error('[TOH] Refresh failed')
+      userLogger.error(page, '[TOH] Refresh failed')
       return false
     }
   }

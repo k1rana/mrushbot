@@ -3,7 +3,7 @@ import ExtractorService from '#services/utils/extractor_service'
 import { BaseSmartUpgrade } from '#types/interfaces/base_smart_upgrade'
 import { AmuletInfo, type EfficiencyInfo } from '#types/smart_upgrade'
 import { inject } from '@adonisjs/core'
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { BrowserContext, Page } from 'playwright'
 
 @inject()
@@ -20,9 +20,11 @@ export default class AmuletService implements BaseSmartUpgrade {
       const upgradeButton = page.locator('a[href*="/amulet?upgrade=1"]').first()
       await upgradeButton.click()
 
-      logger.info('Amulet upgraded successfully.')
+      await upgradeButton.click()
+
+      userLogger.info(page, 'Amulet upgraded successfully.')
     } catch (error) {
-      logger.error('Error upgrading amulet:', error)
+      userLogger.error(page, `Error upgrading amulet: ${error}`)
     }
   }
 
@@ -53,7 +55,7 @@ export default class AmuletService implements BaseSmartUpgrade {
         },
       ]
     } catch (error) {
-      logger.error({ err: error }, 'Error calculating amulet efficiency')
+      userLogger.error(page, `Error calculating amulet efficiency: ${error}`)
       return []
     } finally {
       await page.close()

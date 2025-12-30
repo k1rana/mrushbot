@@ -1,7 +1,7 @@
 import { BrowserContext } from 'playwright'
-import logger from '@adonisjs/core/services/logger'
 import config from '@adonisjs/core/services/config'
 import TimerParserService from '#services/utils/timer_parser'
+import { userLogger } from '#services/utils/user_logger'
 
 /**
  * Clan Lair Service - Dragon's Cave battle automation
@@ -22,7 +22,7 @@ export default class ClanLairService {
       // Check if still on clan_lair page (not redirected away)
       const currentUrl = page.url()
       if (!currentUrl.includes('clan_lair')) {
-        logger.info('[ClanLair] Not available (no clan or event not open)')
+        userLogger.info(page, '[ClanLair] Not available (no clan or event not open)')
         return
       }
 
@@ -30,7 +30,7 @@ export default class ClanLairService {
       const restrictedText = page.locator('span.lose', { hasText: 'at least 7 days' })
       if (await restrictedText.isVisible()) {
         const text = await restrictedText.innerText()
-        logger.warn(`[ClanLair] Restricted: ${text.replace(/\n/g, ' ').trim()}`)
+        userLogger.warn(page, `[ClanLair] Restricted: ${text.replace(/\n/g, ' ').trim()}`)
         return
       }
 
@@ -59,7 +59,7 @@ export default class ClanLairService {
               boundingBox.height > 0
             ) {
               attackCount++
-              logger.info(`[ClanLair] Attacking dragon #${attackCount}...`)
+              userLogger.info(page, `[ClanLair] Attacking dragon #${attackCount}...`)
               await element.click()
               await page.waitForLoadState('domcontentloaded')
               actionTaken = true
@@ -73,14 +73,17 @@ export default class ClanLairService {
         // Check for retreat/done state
         const retreatNotice = page.locator('div.nr', { hasText: 'You retreated' })
         if (await retreatNotice.isVisible()) {
-          logger.info(`[ClanLair] Completed - retreated after ${attackCount} attacks`)
+          userLogger.info(page, `[ClanLair] Completed - retreated after ${attackCount} attacks`)
           break
         }
 
         // Check for "To the Main Page" button (battle completely done)
         const mainPageButton = page.locator('a.ubtn:has-text("To the Main Page")')
         if (await mainPageButton.isVisible()) {
-          logger.info(`[ClanLair] Completed - returned to main page after ${attackCount} attacks`)
+          userLogger.info(
+            page,
+            `[ClanLair] Completed - returned to main page after ${attackCount} attacks`
+          )
           break
         }
 
@@ -92,12 +95,16 @@ export default class ClanLairService {
 
           if (match) {
             const cooldownSeconds = timerParser.parseToSeconds(match[1])
-            logger.info(
+            userLogger.info(
+              page,
               `[ClanLair] Cooldown: ${match[1].replace(/\n/g, ' ').trim()} (${cooldownSeconds}s)`
             )
 
             if (cooldownSeconds <= cooldownThreshold) {
-              logger.info(`[ClanLair] Cooldown under threshold (${cooldownThreshold}s), waiting...`)
+              userLogger.info(
+                page,
+                `[ClanLair] Waiting for cooldown (${cooldownThreshold}s threshold)...`
+              )
               await page.waitForTimeout(cooldownSeconds * 1000 + 5000)
               await page.reload()
               continue
@@ -107,11 +114,11 @@ export default class ClanLairService {
         }
 
         // No more actions available
-        logger.info(`[ClanLair] No targets found. Total attacks: ${attackCount}`)
+        userLogger.info(page, `[ClanLair] No targets found. Total attacks: ${attackCount}`)
         break
       }
     } catch (error) {
-      logger.error(`[ClanLair] Error: ${error}`)
+      userLogger.error(page, `[ClanLair] Error: ${error}`)
     } finally {
       await page.close()
     }

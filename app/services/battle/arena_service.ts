@@ -1,7 +1,7 @@
 import { type BrowserContext } from 'playwright'
-import logger from '@adonisjs/core/services/logger'
 import config from '@adonisjs/core/services/config'
 import TimerParserService from '#services/utils/timer_parser'
+import { userLogger } from '#services/utils/user_logger'
 
 export default class ArenaService {
   async run(browserContext: BrowserContext): Promise<void> {
@@ -34,7 +34,7 @@ export default class ArenaService {
               ) {
                 await button.click()
                 attackedCount++
-                logger.info(`Attacked arena enemy #${attackedCount}`)
+                userLogger.info(page, `[Arena] Attacked enemy #${attackedCount}`)
                 await page.waitForLoadState('domcontentloaded')
                 actionTaken = true
                 break
@@ -54,29 +54,33 @@ export default class ArenaService {
 
             if (match) {
               const cooldownSeconds = timerParser.parseToSeconds(match[1])
-              logger.info(
-                `Cooldown active. Time remaining: ${match[1].replace(/\n/g, ' ').trim()} (${cooldownSeconds}s)`
+              userLogger.info(
+                page,
+                `[Arena] Cooldown: ${match[1].replace(/\n/g, ' ').trim()} (${cooldownSeconds}s)`
               )
 
               if (cooldownSeconds <= cooldownThreshold) {
-                logger.info(`Cooldown under threshold (${cooldownThreshold}s), waiting...`)
-                await page.waitForTimeout(cooldownSeconds * 1000 + 5000) // +5s buffer
+                userLogger.info(
+                  page,
+                  `[Arena] Waiting for cooldown (${cooldownThreshold}s threshold)...`
+                )
+                await page.waitForTimeout(cooldownSeconds * 1000 + 5000)
                 await page.reload()
                 continue
               }
             } else {
-              logger.info('Cooldown active (time parse failed).')
+              userLogger.info(page, '[Arena] Cooldown active (time parse failed)')
             }
           } else {
-            logger.info('No more targets.')
+            userLogger.info(page, '[Arena] No more targets')
           }
 
-          logger.info(`Total enemies attacked: ${attackedCount}`)
+          userLogger.info(page, `[Arena] Total attacked: ${attackedCount}`)
           break
         }
       }
     } catch (error) {
-      console.error('Error in ArenaService:', error)
+      userLogger.error(page, `[Arena] Error: ${error}`)
     } finally {
       page.close()
     }

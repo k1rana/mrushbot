@@ -1,7 +1,7 @@
 import { BrowserContext } from 'playwright'
-import logger from '@adonisjs/core/services/logger'
 import config from '@adonisjs/core/services/config'
 import TimerParserService from '#services/utils/timer_parser'
+import { userLogger } from '#services/utils/user_logger'
 
 export default class LairService {
   async run(browserContext: BrowserContext): Promise<void> {
@@ -31,7 +31,7 @@ export default class LairService {
               boundingBox.width > 0 &&
               boundingBox.height > 0
             ) {
-              logger.info('Lair: Attacking...')
+              userLogger.info(page, '[Lair] Attacking...')
               await element.click()
               await page.waitForLoadState('domcontentloaded')
               actionTaken = true
@@ -46,7 +46,7 @@ export default class LairService {
         const resultEl = page.locator('div.nr.cntr.lyell', { hasText: 'Reward:' }).first()
         if (await resultEl.isVisible()) {
           const text = await resultEl.innerText()
-          logger.info(`Lair Result: ${text.replace(/\n/g, ' ').trim()}`)
+          userLogger.info(page, `[Lair] Result: ${text.replace(/\n/g, ' ').trim()}`)
 
           await page.goto('https://mrush.net/lair')
           continue
@@ -60,27 +60,31 @@ export default class LairService {
 
           if (match) {
             const cooldownSeconds = timerParser.parseToSeconds(match[1])
-            logger.info(
-              `Lair Cooldown: ${match[1].replace(/\n/g, ' ').trim()} (${cooldownSeconds}s)`
+            userLogger.info(
+              page,
+              `[Lair] Cooldown: ${match[1].replace(/\n/g, ' ').trim()} (${cooldownSeconds}s)`
             )
 
             if (cooldownSeconds <= cooldownThreshold) {
-              logger.info(`Cooldown under threshold (${cooldownThreshold}s), waiting...`)
+              userLogger.info(
+                page,
+                `[Lair] Waiting for cooldown (${cooldownThreshold}s threshold)...`
+              )
               await page.waitForTimeout(cooldownSeconds * 1000 + 5000)
               await page.reload()
               continue
             }
           } else {
-            logger.info(`Lair Cooldown: ${text.replace(/\n/g, ' ').trim()}`)
+            userLogger.info(page, `[Lair] Cooldown: ${text.replace(/\n/g, ' ').trim()}`)
           }
           break
         }
 
-        logger.info('Lair: No targets found.')
+        userLogger.info(page, '[Lair] No targets found')
         break
       }
     } catch (error) {
-      logger.error(`Error in LairService: ${error}`)
+      userLogger.error(page, `[Lair] Error: ${error}`)
     } finally {
       await page.close()
     }

@@ -1,3 +1,4 @@
+import { userLogger } from '#services/utils/user_logger'
 import logger from '@adonisjs/core/services/logger'
 import { BrowserContext, Page } from 'playwright'
 
@@ -37,7 +38,7 @@ export default class InventoryService {
       // After equipping, dismantle all useless items
       await this.dismantleAllUseless(page)
     } catch (error) {
-      logger.error(`Error in InventoryService: ${error}`)
+      userLogger.error(page, `[Inventory] ${error}`)
     } finally {
       await page.close()
     }
@@ -54,14 +55,17 @@ export default class InventoryService {
       const equipButtons = await page.locator('a:has-text("Equip"), button:has-text("Equip")').all()
 
       if (equipButtons.length === 0) {
-        logger.info(`No more equipable items found. Total equipped: ${equippedCount}`)
+        userLogger.info(
+          page,
+          `[Inventory] No more equipable items. Total equipped: ${equippedCount}`
+        )
         break
       }
 
       const items = await this.parseEquipableItems(equipButtons)
 
       if (items.length === 0) {
-        logger.info('No valid items to equip')
+        userLogger.info(page, '[Inventory] No valid items to equip')
         break
       }
 
@@ -69,7 +73,7 @@ export default class InventoryService {
       items.sort(this.compareItemStrategy)
 
       const bestItem = items[0]
-      logger.info(`Equipping item: M=${bestItem.m}, N=${bestItem.n}`)
+      userLogger.info(page, `[Inventory] Equipping: M=${bestItem.m}, N=${bestItem.n}`)
 
       try {
         // Ensure the element is actually attached before clicking to avoid stale element errors
@@ -80,18 +84,18 @@ export default class InventoryService {
           await page.waitForTimeout(500)
         } else {
           // If the button we want to click isn't there, force a re-scan
-          logger.warn('Best item button became invisible before click, rescanning...')
+          userLogger.warn(page, '[Inventory] Button invisible, rescanning...')
           continue
         }
       } catch (error) {
-        logger.error(`Error clicking equip button: ${error}`)
+        userLogger.error(page, `[Inventory] Equip click error: ${error}`)
         // Don't break; continue to try the next iteration unless critical
         continue
       }
     }
 
     if (attempts >= MAX_ITERATIONS) {
-      logger.warn(`Safety valve triggered: Exceeded ${MAX_ITERATIONS} attempts.`)
+      userLogger.warn(page, `[Inventory] Safety valve: exceeded ${MAX_ITERATIONS} attempts`)
     }
   }
 
@@ -148,15 +152,15 @@ export default class InventoryService {
       const dismantleAllButton = page.locator('a[href="/join_all_item"]:has-text("Dismantle all")')
 
       if (await dismantleAllButton.isVisible()) {
-        logger.info('Dismantling all useless items...')
+        userLogger.info(page, '[Inventory] Dismantling all useless items...')
         await dismantleAllButton.click()
         await page.waitForLoadState('domcontentloaded')
-        logger.info('All useless items dismantled')
+        userLogger.info(page, '[Inventory] All useless items dismantled')
       } else {
-        logger.info('No dismantle all button found (no useless items)')
+        userLogger.info(page, '[Inventory] No dismantle button (no useless items)')
       }
     } catch (error) {
-      logger.error(`Error dismantling items: ${error}`)
+      userLogger.error(page, `[Inventory] Dismantle error: ${error}`)
     }
   }
 
@@ -169,16 +173,17 @@ export default class InventoryService {
       const bagCapacity = await this.getBagCapacity(page)
 
       if (!bagCapacity) {
-        logger.warn('Could not determine bag capacity')
+        userLogger.warn(page, '[Inventory] Could not determine bag capacity')
         return
       }
 
-      logger.info(
-        `Bag capacity: ${bagCapacity.current}/${bagCapacity.max} (${Math.round(bagCapacity.percentage * 100)}%)`
+      userLogger.info(
+        page,
+        `[Inventory] Bag: ${bagCapacity.current}/${bagCapacity.max} (${Math.round(bagCapacity.percentage * 100)}%)`
       )
 
       if (bagCapacity.percentage <= this.BAG_THRESHOLD) {
-        logger.info('Bag is below threshold, no need to throw away items')
+        userLogger.info(page, '[Inventory] Bag below threshold')
         return
       }
 
@@ -186,8 +191,9 @@ export default class InventoryService {
       const targetCount = Math.floor(bagCapacity.max * this.BAG_THRESHOLD)
       const itemsToThrow = bagCapacity.current - targetCount
 
-      logger.info(
-        `Need to throw away ${itemsToThrow} items to reach ${Math.round(this.BAG_THRESHOLD * 100)}% capacity`
+      userLogger.info(
+        page,
+        `[Inventory] Throwing ${itemsToThrow} items to reach ${Math.round(this.BAG_THRESHOLD * 100)}%`
       )
 
       // Go to bag/chest page
@@ -196,7 +202,7 @@ export default class InventoryService {
 
       await this.throwAwayItems(page, itemsToThrow)
     } catch (error) {
-      logger.error(`Error managing bag capacity: ${error}`)
+      userLogger.error(page, `[Inventory] Bag capacity error: ${error}`)
     }
   }
 
@@ -219,7 +225,7 @@ export default class InventoryService {
 
       return null
     } catch (error) {
-      logger.error(`Error getting bag capacity: ${error}`)
+      userLogger.error(page, `[Inventory] Get bag capacity error: ${error}`)
       return null
     }
   }
@@ -230,7 +236,7 @@ export default class InventoryService {
       const items = await this.parseItemsInBag(page)
 
       if (items.length === 0) {
-        logger.info('No items found in bag')
+        userLogger.info(page, '[Inventory] No items in bag')
         return
       }
 
@@ -239,11 +245,11 @@ export default class InventoryService {
 
       const itemsToThrowAway = items.slice(0, Math.min(count, items.length))
 
-      logger.info(`Throwing away ${itemsToThrowAway.length} items...`)
+      userLogger.info(page, `[Inventory] Throwing ${itemsToThrowAway.length} items...`)
 
       for (const item of itemsToThrowAway) {
         try {
-          logger.info(`Throwing away: ${item.name} (Quality: ${item.quality})`)
+          userLogger.info(page, `[Inventory] Throwing: ${item.name} (Q${item.quality})`)
           // Add confirm=1 parameter to skip confirmation
           const confirmUrl = item.throwAwayUrl.includes('?')
             ? `${item.throwAwayUrl}&confirm=1`
@@ -252,13 +258,13 @@ export default class InventoryService {
           await page.waitForLoadState('domcontentloaded')
           await page.waitForTimeout(300)
         } catch (error) {
-          logger.error(`Error throwing away item ${item.id}: ${error}`)
+          userLogger.error(page, `[Inventory] Throw error ${item.id}: ${error}`)
         }
       }
 
-      logger.info(`Successfully threw away ${itemsToThrowAway.length} items`)
+      userLogger.info(page, `[Inventory] Threw away ${itemsToThrowAway.length} items`)
     } catch (error) {
-      logger.error(`Error throwing away items: ${error}`)
+      userLogger.error(page, `[Inventory] Throw items error: ${error}`)
     }
   }
 
@@ -309,13 +315,13 @@ export default class InventoryService {
             throwAwayUrl: throwAwayUrl,
           })
         } catch (error) {
-          logger.debug(`Error parsing item container: ${error}`)
+          userLogger.debug(page, `[Inventory] Parse item error: ${error}`)
         }
       }
 
-      logger.info(`Parsed ${items.length} items from bag`)
+      userLogger.info(page, `[Inventory] Parsed ${items.length} items from bag`)
     } catch (error) {
-      logger.error(`Error parsing items in bag: ${error}`)
+      userLogger.error(page, `[Inventory] Parse bag error: ${error}`)
     }
 
     return items

@@ -3,7 +3,7 @@ import ExtractorService from '#services/utils/extractor_service'
 import { BaseSmartUpgrade } from '#types/interfaces/base_smart_upgrade'
 import { EfficiencyInfo, TrainingInfo } from '#types/smart_upgrade'
 import { inject } from '@adonisjs/core'
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { BrowserContext, Page } from 'playwright'
 
 @inject()
@@ -57,7 +57,7 @@ export default class TrainingService implements BaseSmartUpgrade {
 
       return efficiencyData
     } catch (error) {
-      logger.error({ err: error }, 'Error calculating training efficiency')
+      userLogger.error(page, `Error calculating training efficiency: ${error}`)
       return []
     } finally {
       await page.close()
@@ -82,13 +82,13 @@ export default class TrainingService implements BaseSmartUpgrade {
 
         if ((await trainButton.count()) > 0) {
           await trainButton.click()
-          logger.info(`Upgraded attribute: ${attribute}`)
+          userLogger.info(page, `Upgraded attribute: ${attribute}`)
           return
         }
       }
     }
 
-    logger.warn(`Could not find upgrade button for attribute: ${attribute}`)
+    userLogger.warn(page, `Could not find upgrade button for attribute: ${attribute}`)
   }
 
   async extractTrainingOptions(page: Page): Promise<TrainingInfo[]> {

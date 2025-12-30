@@ -1,5 +1,5 @@
 import { BrowserContext, Locator } from 'playwright'
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { EquippedItem, EquipmentSlot } from '#types/equipment'
 
 const VALID_SLOTS: EquipmentSlot[] = [
@@ -32,7 +32,7 @@ export default class EquipmentService {
         if (item) items.push(item)
       }
 
-      logger.debug(`Parsed ${items.length} equipped items`)
+      userLogger.debug(page, `Parsed ${items.length} equipped items`)
       return items
     } finally {
       await page.close()

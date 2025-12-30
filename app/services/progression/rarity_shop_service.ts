@@ -1,5 +1,5 @@
 import { BrowserContext, Locator, Page } from 'playwright'
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import EquipmentService from '#services/progression/equipment_service'
 import ExtractorService from '#services/utils/extractor_service'
 import { EquippedItem, EquipmentSlot } from '#types/equipment'
@@ -81,24 +81,28 @@ export default class RarityShopService {
         .first()
         .waitFor({ state: 'visible', timeout: 10000 })
         .catch(() => {
-          logger.debug('No shop items visible after 10s')
+          userLogger.debug(page, 'No shop items visible after 10s')
         })
 
       // Get current silver
       const silver = await this.extractorService.getSilver(page)
       const budget = silver * BUDGET_THRESHOLD
 
-      logger.info(`Silver: ${silver}, Budget (${BUDGET_THRESHOLD * 100}%): ${Math.floor(budget)}`)
+      userLogger.info(
+        page,
+        `Silver: ${silver}, Budget (${BUDGET_THRESHOLD * 100}%): ${Math.floor(budget)}`
+      )
 
       // Parse shop items
-      logger.debug('Parsing shop items...')
+      userLogger.debug(page, 'Parsing shop items...')
       const items = await this.parseShopItems(page)
-      logger.debug(`Found ${items.length} items in shop`)
+      userLogger.debug(page, `Found ${items.length} items in shop`)
 
       // Evaluate all items first
       for (let i = 0; i < items.length; i++) {
         const item = items[i]
-        logger.debug(
+        userLogger.debug(
+          page,
           `[${i + 1}/${items.length}] Evaluating: ${item.name} (${item.slot || 'non-equipment'})`
         )
         const decision = await this.evaluateItem(page, item, equippedMap, budget)
@@ -224,7 +228,7 @@ export default class RarityShopService {
 
       return { id, name, detailUrl: href, imageUrl, price, currency, slot }
     } catch (error) {
-      logger.debug(`Failed to parse lot: ${error.message}`)
+      userLogger.debug(lot.page(), `Failed to parse lot: ${error.message}`)
       return null
     }
   }
@@ -273,10 +277,10 @@ export default class RarityShopService {
   ): Promise<BuyDecision> {
     try {
       // Go to detail page
-      logger.debug(`Navigating to detail: ${item.detailUrl}`)
+      userLogger.debug(page, `Navigating to detail: ${item.detailUrl}`)
       await page.goto(`https://mrush.net${item.detailUrl}`, { timeout: 15000 })
       await page.waitForLoadState('domcontentloaded', { timeout: 10000 })
-      logger.debug('Detail page loaded')
+      userLogger.debug(page, 'Detail page loaded')
 
       // Parse level/maxLevel from detail
       const raritySpan = page.locator('span[class^="q"]')
@@ -343,7 +347,7 @@ export default class RarityShopService {
         shopMaxLevel,
       }
     } catch (error) {
-      logger.debug(`Failed to evaluate equipment ${item.name}: ${error.message}`)
+      userLogger.debug(page, `Failed to evaluate equipment ${item.name}: ${error.message}`)
       // Try to go back to shop
       await page.goto('https://mrush.net/rarityShop').catch(() => {})
       await page.waitForLoadState('domcontentloaded').catch(() => {})
@@ -359,7 +363,7 @@ export default class RarityShopService {
     // Click buy button
     const buyBtn = page.locator('a.ubtn.green[href*="rarityShop/buy"]')
     if (await buyBtn.isVisible()) {
-      logger.info(`Buying: ${item.name} for ${item.price} silver`)
+      userLogger.info(page, `Buying: ${item.name} for ${item.price} silver`)
       await buyBtn.click()
       await page.waitForLoadState('domcontentloaded')
     }

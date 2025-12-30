@@ -3,7 +3,7 @@ import ExtractorService from '#services/utils/extractor_service'
 import { BaseSmartUpgrade } from '#types/interfaces/base_smart_upgrade'
 import { EfficiencyInfo, SkillInfo } from '#types/smart_upgrade'
 import { inject } from '@adonisjs/core'
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { BrowserContext, Page } from 'playwright'
 
 @inject()
@@ -61,7 +61,7 @@ export default class SkillService implements BaseSmartUpgrade {
         })
       }
     } catch (error) {
-      logger.error({ err: error }, 'Error calculating skill efficiency')
+      userLogger.error(page, `Error calculating skill efficiency: ${error}`)
       return []
     } finally {
       await page.close()
@@ -82,7 +82,8 @@ export default class SkillService implements BaseSmartUpgrade {
     if (await button.isVisible()) {
       await button.click()
     } else {
-      logger.warn(
+      userLogger.warn(
+        page,
         `Upgrade button for '${name}' not found. (Possible reasons: Max level, insufficient gold, or wrong name)`
       )
     }

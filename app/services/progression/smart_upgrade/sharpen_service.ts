@@ -3,7 +3,7 @@ import ExtractorService from '#services/utils/extractor_service'
 import { BaseSmartUpgrade } from '#types/interfaces/base_smart_upgrade'
 import { EfficiencyInfo, SharpenInfo } from '#types/smart_upgrade'
 import { inject } from '@adonisjs/core'
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { BrowserContext, Page } from 'playwright'
 
 @inject()
@@ -52,15 +52,15 @@ export default class SharpenService implements BaseSmartUpgrade {
 
           // Wait for navigation or page update
           await page.waitForLoadState('networkidle')
-          logger.info(`Item ${itemId} sharpened successfully.`)
+          userLogger.info(page, `Item ${itemId} sharpened successfully.`)
           return
         }
       }
 
       // Item not found
-      logger.warn(`Item with ID ${itemId} not found`)
+      userLogger.warn(page, `Item with ID ${itemId} not found`)
     } catch (e) {
-      logger.error(`Error sharpening item ${itemId}:`, e)
+      userLogger.error(page, `Error sharpening item ${itemId}: ${e}`)
     }
   }
 
@@ -100,7 +100,7 @@ export default class SharpenService implements BaseSmartUpgrade {
 
       return infos
     } catch (error) {
-      logger.error({ err: error }, 'Error calculating sharpen efficiency')
+      userLogger.error(page, `Error calculating sharpen efficiency: ${error}`)
       return []
     } finally {
       await page.close()

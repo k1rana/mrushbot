@@ -1,6 +1,6 @@
 import { BrowserContext } from 'playwright'
 import TrainingService from './training_service.js'
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { inject } from '@adonisjs/core'
 import SharpenService from './sharpen_service.js'
 import AmuletService from './amulet_service.js'
@@ -21,7 +21,7 @@ export default class SmartUpgradeService {
     const bestOption = await this.getBestOption(context)
 
     if (!bestOption) {
-      logger.info('No smart upgrade options exceed the efficiency threshold.')
+      userLogger.info(context, 'No smart upgrade options exceed the efficiency threshold.')
       return
     }
 
@@ -34,7 +34,7 @@ export default class SmartUpgradeService {
 
     while (iteration < maxIterations) {
       iteration++
-      logger.info(`Smart Upgrade iteration ${iteration}`)
+      userLogger.info(context, `Smart Upgrade iteration ${iteration}`)
 
       const page = await context.newPage()
       const isTaskAvailable = await this.taskService.checkDailyTask(
@@ -46,21 +46,25 @@ export default class SmartUpgradeService {
       )
       await page.close()
 
-      logger.info(`Smart Upgrade task availability: ${isTaskAvailable}`)
+      userLogger.info(context, `Smart Upgrade task availability: ${isTaskAvailable}`)
 
       if (!isTaskAvailable) {
-        logger.info('Smart Upgrade task is on cooldown or not available. Stopping.')
+        userLogger.info(context, 'Smart Upgrade task is on cooldown or not available. Stopping.')
         return
       }
 
       const bestOption = await this.getBestOption(context)
 
       if (!bestOption) {
-        logger.info('No smart upgrade options exceed the efficiency threshold. Stopping.')
+        userLogger.info(
+          context,
+          'No smart upgrade options exceed the efficiency threshold. Stopping.'
+        )
         return
       }
 
-      logger.info(
+      userLogger.info(
+        context,
         `Best option: ${bestOption.param} with efficiency rate ${bestOption.efficiencyRate}`
       )
 
@@ -70,7 +74,7 @@ export default class SmartUpgradeService {
       await context.newPage().then((p) => p.waitForTimeout(1000).then(() => p.close()))
     }
 
-    logger.warn(`Reached maximum iterations (${maxIterations}). Stopping.`)
+    userLogger.warn(context, `Reached maximum iterations (${maxIterations}). Stopping.`)
   }
 
   private async getBestOption(context: BrowserContext) {

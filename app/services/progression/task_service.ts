@@ -1,4 +1,5 @@
 import { AvailabilityTaskFilter } from '#types/automation'
+import { userLogger } from '#services/utils/user_logger'
 import logger from '@adonisjs/core/services/logger'
 import { BrowserContext, Page } from 'playwright'
 
@@ -7,18 +8,18 @@ export default class TaskService {
     const page = await context.newPage()
 
     try {
-      logger.info('Starting story reward collection')
+      userLogger.info(page, '[Task] Starting story reward collection')
       await page.goto('https://mrush.net/task')
       await page.waitForLoadState('domcontentloaded')
       await this.collectTrophies(page)
       await this.collectAvailableRewards(page)
 
-      logger.info('Starting daily reward collection')
+      userLogger.info(page, '[Task] Starting daily reward collection')
       await page.goto('https://mrush.net/task/daily')
       await page.waitForLoadState('domcontentloaded')
       await this.collectAvailableRewards(page)
     } catch (error) {
-      logger.error(`Error in TaskService: ${error}`)
+      userLogger.error(page, `[Task] Error: ${error}`)
     } finally {
       await page.close()
     }
@@ -28,11 +29,11 @@ export default class TaskService {
     const trophyButton = page.locator('a.ubtn.green:has-text("Collect Trophies")')
 
     if (await trophyButton.isVisible()) {
-      logger.info('Chapter trophy available! Collecting...')
+      userLogger.info(page, '[Task] Trophy available! Collecting...')
       await trophyButton.click()
       await page.waitForLoadState('domcontentloaded')
       await page.waitForTimeout(500)
-      logger.info('Trophy collected successfully')
+      userLogger.info(page, '[Task] Trophy collected')
     }
   }
 
@@ -48,7 +49,7 @@ export default class TaskService {
         .all()
 
       if (rewardButtons.length === 0) {
-        logger.info(`No more rewards to collect. Total collected: ${collectedCount}`)
+        userLogger.info(page, `[Task] No more rewards. Total: ${collectedCount}`)
         break
       }
 
@@ -57,12 +58,12 @@ export default class TaskService {
         const firstButton = rewardButtons[0]
         await firstButton.click()
         collectedCount++
-        logger.info(`Collected reward #${collectedCount}`)
+        userLogger.info(page, `[Task] Collected reward #${collectedCount}`)
 
         await page.waitForLoadState('domcontentloaded')
         await page.waitForTimeout(500)
       } catch (error) {
-        logger.error(`Error collecting reward: ${error}`)
+        logger.error(`[Task] Collect reward error: ${error}`)
         break
       }
     }

@@ -1,9 +1,9 @@
 import { inject } from '@adonisjs/core'
-import logger from '@adonisjs/core/services/logger'
 import config from '@adonisjs/core/services/config'
 import { BrowserContext, Page } from 'playwright'
 import TaskService from '#services/progression/task_service'
 import userConfig from '#services/core/user_config'
+import { userLogger } from '#services/utils/user_logger'
 
 @inject()
 export default class ColiseumService {
@@ -45,24 +45,27 @@ export default class ColiseumService {
         if (limitedByQuest) {
           const isAvailable = await this.isTaskAvailable(page)
           if (!isAvailable) {
-            logger.info('Coliseum tasks unavailable or on cooldown.')
+            userLogger.info(page, '[Coliseum] Tasks unavailable or on cooldown')
             await page.close()
             break
           }
         }
 
-        logger.info(`Starting coliseum battles... (iteration ${currentIteration}/${maxIterations})`)
+        userLogger.info(
+          page,
+          `[Coliseum] Starting battles (iteration ${currentIteration}/${maxIterations})`
+        )
         await this.executeBattleLoop(page)
         await page.close()
       } catch (error) {
-        logger.error(`Coliseum service error: ${error?.message}`)
+        userLogger.error(page, `[Coliseum] Error: ${error?.message}`)
         break
       } finally {
         await page.close()
       }
     }
 
-    logger.info('Coliseum service completed.')
+    userLogger.info(context, '[Coliseum] Service completed')
   }
 
   private async isTaskAvailable(page: Page): Promise<boolean> {
@@ -116,7 +119,7 @@ export default class ColiseumService {
 
     if (!(await newMatchBtn.isVisible())) return false
 
-    logger.info('Starting new match...')
+    userLogger.info(page, '[Coliseum] Starting new match...')
     await newMatchBtn.click()
     await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {})
 
@@ -142,21 +145,21 @@ export default class ColiseumService {
 
     const state = isKilled ? 'killed' : 'queue'
     const waitMs = this.getRandomWait()
-    logger.info(`Waiting (${state}): ${waitMs}ms before refresh...`)
+    userLogger.info(page, `[Coliseum] Waiting (${state}): ${waitMs}ms before refresh...`)
     await page.waitForTimeout(waitMs)
 
     if (!(await refreshBtn.isVisible())) {
-      logger.info('State changed during wait.')
+      userLogger.info(page, '[Coliseum] State changed during wait')
       return false
     }
 
     try {
       await Promise.race([refreshBtn.click({ timeout: 2000 }), page.waitForTimeout(2000)])
       await page.waitForLoadState('domcontentloaded', { timeout: 5000 })
-      logger.info('Refreshed.')
+      userLogger.info(page, '[Coliseum] Refreshed')
       return true
     } catch (error) {
-      logger.error(`Refresh failed: ${error?.message}`)
+      userLogger.error(page, `[Coliseum] Refresh failed: ${error?.message}`)
       return false
     }
   }
@@ -174,22 +177,23 @@ export default class ColiseumService {
 
     const skills = await this.getAvailableSkills(page)
 
-    logger.info(
-      `[BATTLE] HP: ${stats.hpPct}%, CD: ${stats.cooldownPct}%, DMG: ${stats.damageTaken} | Heal: ${skills.hasHeal}, Dodge: ${skills.hasDodge}`
+    userLogger.info(
+      page,
+      `[Coliseum] HP: ${stats.hpPct}%, CD: ${stats.cooldownPct}%, DMG: ${stats.damageTaken} | Heal: ${skills.hasHeal}, Dodge: ${skills.hasDodge}`
     )
 
     if (stats.hpPct <= this.config.hpHealThreshold && skills.hasHeal) {
-      logger.info(`[ACTION] Critical HP! Healing...`)
+      userLogger.info(page, '[Coliseum] Critical HP! Healing...')
       return await this.safeClickAction(page, 'Healing')
     }
 
     if (stats.damageTaken >= this.config.dodgeThreshold && skills.hasDodge) {
-      logger.info(`[ACTION] Under attack! Dodging...`)
+      userLogger.info(page, '[Coliseum] Under attack! Dodging...')
       return await this.safeClickAction(page, 'Dodge')
     }
 
     if (stats.cooldownPct >= this.config.attackCooldownReady) {
-      logger.info(`[ACTION] Attacking...`)
+      userLogger.info(page, '[Coliseum] Attacking...')
       return await this.safeClickAction(page, 'Attack')
     }
 
@@ -201,7 +205,7 @@ export default class ColiseumService {
     const hasResults = await page.locator(this.selectors.resultPage).first().isVisible()
     if (!hasResults) return false
 
-    logger.info('Battle cycle completed.')
+    userLogger.info(page, '[Coliseum] Battle cycle completed')
     return true
   }
 
@@ -218,7 +222,7 @@ export default class ColiseumService {
     const timerElement = page.locator(this.selectors.startTimer)
     if (!(await timerElement.isVisible())) return false
 
-    logger.info('Match countdown detected. Waiting...')
+    userLogger.info(page, '[Coliseum] Match countdown detected, waiting...')
     await page.waitForTimeout(5000)
 
     return true

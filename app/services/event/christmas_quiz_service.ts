@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { type EventInterface } from '#types/interfaces/event_interface'
 import BaseEventService from '#concerns/base_event_service'
 
@@ -87,14 +88,14 @@ export default class ChristmasQuizService extends BaseEventService implements Ev
     try {
       // Check if event is available
       if (!(await this.isAvailable(page))) {
-        logger.warn(`[ChristmasQuiz] Event not available, skipping`)
+        userLogger.warn(page, '[ChristmasQuiz] Event not available, skipping')
         return
       }
 
       // Start the quiz
       const started = await this.startQuiz(page)
       if (!started) {
-        logger.info(`[ChristmasQuiz] Could not start quiz (maybe already done)`)
+        userLogger.info(page, '[ChristmasQuiz] Could not start quiz (already done?)')
         return
       }
 
@@ -104,9 +105,9 @@ export default class ChristmasQuizService extends BaseEventService implements Ev
       // Collect reward
       await this.collectReward(page)
 
-      logger.info(`[ChristmasQuiz] Automation completed`)
+      userLogger.info(page, '[ChristmasQuiz] Automation completed')
     } catch (error) {
-      logger.error(`[ChristmasQuiz] Error: ${error}`)
+      userLogger.error(page, `[ChristmasQuiz] Error: ${error}`)
     } finally {
       await page.close()
     }
@@ -124,7 +125,7 @@ export default class ChristmasQuizService extends BaseEventService implements Ev
     if (await startButton.isVisible()) {
       await startButton.click()
       await page.waitForLoadState('domcontentloaded')
-      logger.info(`[ChristmasQuiz] Started quiz`)
+      userLogger.info(page, '[ChristmasQuiz] Started quiz')
       return true
     }
 
@@ -147,7 +148,8 @@ export default class ChristmasQuizService extends BaseEventService implements Ev
 
       // Find the best answer using keyword scoring
       const answerValue = this.findAnswer(questionText, answerBank)
-      logger.info(
+      userLogger.info(
+        page,
         `[ChristmasQuiz] Q${i + 1}: "${questionText.substring(0, 50)}..." → Answer: ${answerValue}`
       )
 
@@ -156,7 +158,7 @@ export default class ChristmasQuizService extends BaseEventService implements Ev
       answeredCount++
     }
 
-    logger.info(`[ChristmasQuiz] Answered ${answeredCount} questions`)
+    userLogger.info(page, `[ChristmasQuiz] Answered ${answeredCount} questions`)
     return answeredCount
   }
 
@@ -228,7 +230,7 @@ export default class ChristmasQuizService extends BaseEventService implements Ev
     if (await excellentButton.isVisible()) {
       await excellentButton.click()
       await page.waitForLoadState('domcontentloaded')
-      logger.info(`[ChristmasQuiz] Collected reward`)
+      userLogger.info(page, '[ChristmasQuiz] Collected reward')
     }
   }
 }

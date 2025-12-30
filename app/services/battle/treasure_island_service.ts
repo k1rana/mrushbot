@@ -1,7 +1,7 @@
+import { userLogger } from '#services/utils/user_logger'
 import { BrowserContext, Page } from 'playwright'
 
 import TimerParserService from '../utils/timer_parser.js'
-import logger from '@adonisjs/core/services/logger'
 
 export default class TreasureIslandService {
   private readonly selectors = {
@@ -53,7 +53,7 @@ export default class TreasureIslandService {
     try {
       await page.goto('https://mrush.mobi/clanSurvival')
     } catch (e) {
-      logger.error(`[TREASURE_ISLAND] Error loading page: ${e}`)
+      userLogger.error(page, `[TREASURE_ISLAND] Error loading page: ${e}`)
       await page.close()
       return
     }
@@ -62,7 +62,7 @@ export default class TreasureIslandService {
     try {
       await this.executeLoop(page)
     } catch (e) {
-      logger.error(`[TREASURE_ISLAND] Error in loop: ${e}`)
+      userLogger.error(page, `[TREASURE_ISLAND] Error in loop: ${e}`)
     } finally {
       await page.close()
     }
@@ -83,12 +83,12 @@ export default class TreasureIslandService {
           (await this.handleResultState(page))
 
         if (!stateHandled) {
-          logger.info('[TREASURE_ISLAND] Unknown state, waiting...')
+          userLogger.info(page, '[TREASURE_ISLAND] Unknown state, waiting...')
           await this.refreshAndWait(page)
         }
         consecutiveErrors = 0
       } catch (error) {
-        logger.error(`[TREASURE_ISLAND] Loop error: ${error}`)
+        userLogger.error(page, `[TREASURE_ISLAND] Loop error: ${error}`)
         consecutiveErrors++
         await page.waitForTimeout(5000)
       }
@@ -99,7 +99,7 @@ export default class TreasureIslandService {
 
   private async handleIneligibleState(page: Page): Promise<boolean> {
     if (await page.isVisible(this.selectors.notInClanMsg)) {
-      logger.info('[TREASURE_ISLAND] Not in a clan, cannot participate.')
+      userLogger.info(page, '[TREASURE_ISLAND] Not in a clan, cannot participate.')
       await page.waitForTimeout(60000)
       return true
     }
@@ -110,7 +110,7 @@ export default class TreasureIslandService {
     // Check for "Take part" button
     const takePart = page.locator(this.selectors.takePartBtn).first()
     if (await takePart.isVisible()) {
-      logger.info('[TREASURE_ISLAND] "Take part" button found. Clicking...')
+      userLogger.info(page, '[TREASURE_ISLAND] "Take part" button found. Clicking...')
       await takePart.click()
       await page.waitForLoadState('domcontentloaded')
       return true
@@ -121,13 +121,17 @@ export default class TreasureIslandService {
     if (startTimer) {
       // If > 15m, we can't join yet.
       if (!this.timerParser.isWithinThreshold(startTimer, this.config.startWindowMinutes)) {
-        logger.info(
+        userLogger.info(
+          page,
           `[TREASURE_ISLAND] Battle starts in ${startTimer}. Too early to join (Wait < ${this.config.startWindowMinutes}m).`
         )
         await page.waitForTimeout(60 * 1000) // 1 min wait
         return true
       }
-      logger.info(`[TREASURE_ISLAND] Battle starts in ${startTimer}. Waiting for button...`)
+      userLogger.info(
+        page,
+        `[TREASURE_ISLAND] Battle starts in ${startTimer}. Waiting for button...`
+      )
       await this.refreshAndWait(page)
       return true
     }
@@ -139,7 +143,7 @@ export default class TreasureIslandService {
     // We check #timer_clan_s_wait
     const waitTimer = await this.getTimerText(page, this.selectors.waitTimer)
     if (waitTimer) {
-      logger.info(`[TREASURE_ISLAND] Waiting (Respawn/Start): ${waitTimer}`)
+      userLogger.info(page, `[TREASURE_ISLAND] Waiting (Respawn/Start): ${waitTimer}`)
 
       // If it's short, just wait it out
       const seconds = this.timerParser.parseToSeconds(waitTimer)
@@ -163,7 +167,7 @@ export default class TreasureIslandService {
       const canHeal = await page.locator(this.selectors.healBtn).isVisible()
 
       if (hpPct < this.config.healThresholdPct && canHeal) {
-        logger.info(`[TREASURE_ISLAND] HP Low (${hpPct}%). Healing.`)
+        userLogger.info(page, `[TREASURE_ISLAND] HP Low (${hpPct}%). Healing.`)
         await page.locator(this.selectors.healBtn).click()
         await page.waitForLoadState('domcontentloaded')
         return true
@@ -171,7 +175,7 @@ export default class TreasureIslandService {
 
       const canDodge = await page.locator(this.selectors.dodgeBtn).isVisible()
       if (hpPct < 50 && canDodge) {
-        logger.info(`[TREASURE_ISLAND] HP < 50% (${hpPct}%). Dodging.`)
+        userLogger.info(page, `[TREASURE_ISLAND] HP < 50% (${hpPct}%). Dodging.`)
         await page.locator(this.selectors.dodgeBtn).click()
         await page.waitForLoadState('domcontentloaded')
         return true
@@ -180,7 +184,7 @@ export default class TreasureIslandService {
       const cooldownWidth = await this.getStyleWidth(page, this.selectors.actionCooldown)
 
       if (cooldownWidth >= 95) {
-        logger.info('[TREASURE_ISLAND] Attacking target.')
+        userLogger.info(page, '[TREASURE_ISLAND] Attacking target.')
         await attackBtn.click()
         await page.waitForLoadState('domcontentloaded')
         return true
@@ -191,7 +195,7 @@ export default class TreasureIslandService {
     }
 
     if (await page.locator(this.selectors.newTargetBtn).isVisible()) {
-      logger.info('[TREASURE_ISLAND] Target dead/invalid. Selecting new target.')
+      userLogger.info(page, '[TREASURE_ISLAND] Target dead/invalid. Selecting new target.')
       await page.locator(this.selectors.newTargetBtn).click()
       await page.waitForLoadState('domcontentloaded')
       return true
@@ -203,7 +207,7 @@ export default class TreasureIslandService {
   private async handleResultState(page: Page): Promise<boolean> {
     // "Collect reward"
     if (await page.locator(this.selectors.collectRewardBtn).isVisible()) {
-      logger.info('[TREASURE_ISLAND] Collecting reward.')
+      userLogger.info(page, '[TREASURE_ISLAND] Collecting reward.')
       await page.locator(this.selectors.collectRewardBtn).click()
       await page.waitForLoadState('domcontentloaded')
       return true
@@ -211,7 +215,7 @@ export default class TreasureIslandService {
 
     // "Next"
     if (await page.locator(this.selectors.nextBtn).isVisible()) {
-      logger.info('[TREASURE_ISLAND] Clicking Next.')
+      userLogger.info(page, '[TREASURE_ISLAND] Clicking Next.')
       await page.locator(this.selectors.nextBtn).click()
       await page.waitForLoadState('domcontentloaded')
       return true

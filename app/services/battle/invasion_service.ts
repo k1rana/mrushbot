@@ -1,4 +1,4 @@
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { BrowserContext, Page } from 'playwright'
 import TimerParserService from '../utils/timer_parser.js'
 
@@ -82,13 +82,13 @@ export default class InvasionService {
     const page = await context.newPage()
 
     try {
-      logger.info('[INVASION] Starting invasion automation...')
+      userLogger.info(page, '[INVASION] Starting invasion automation...')
       await page.goto(this.invasionUrl)
       await page.waitForLoadState('domcontentloaded')
 
       await this.executeInvasionLoop(page)
     } catch (error) {
-      logger.error(`[INVASION] Error: ${error?.message}`)
+      userLogger.error(page, `[INVASION] Error: ${error?.message}`)
     } finally {
       await page.close()
     }
@@ -106,7 +106,7 @@ export default class InvasionService {
 
         // 1. Final state - Invasion completed (next day timer visible with no active elements)
         if (await this.isInvasionComplete(page)) {
-          logger.info('[INVASION] Invasion completed for today.')
+          userLogger.info(page, '[INVASION] Invasion completed for today.')
           break
         }
 
@@ -156,17 +156,17 @@ export default class InvasionService {
         }
 
         // If no state matched, wait and refresh
-        logger.info('[INVASION] Unknown state, refreshing page...')
+        userLogger.info(page, '[INVASION] Unknown state, refreshing page...')
         await page.waitForTimeout(2000)
         await page.goto(this.invasionUrl)
         await page.waitForLoadState('domcontentloaded')
       } catch (error) {
-        logger.error(`[INVASION] Loop error: ${error?.message}`)
+        userLogger.error(page, `[INVASION] Loop error: ${error?.message}`)
         await page.waitForTimeout(1000)
       }
     }
 
-    logger.info(`[INVASION] Loop ended after ${loopCount} iterations.`)
+    userLogger.info(page, `[INVASION] Loop ended after ${loopCount} iterations.`)
   }
 
   private async isInvasionComplete(page: Page): Promise<boolean> {
@@ -194,7 +194,7 @@ export default class InvasionService {
 
       // If more than 30 minutes remaining, skip - battle is too far away
       if (!timerParser.isWithinThreshold(timerText, 30)) {
-        logger.info(`[INVASION] Battle too far away (${timerText}), skipping...`)
+        userLogger.info(page, `[INVASION] Battle too far away (${timerText}), skipping...`)
         return true
       }
     }
@@ -206,7 +206,7 @@ export default class InvasionService {
     const joinBtn = page.locator(this.selectors.joinSquadBtn).first()
     if (!(await joinBtn.isVisible().catch(() => false))) return false
 
-    logger.info('[INVASION] Joining squad...')
+    userLogger.info(page, '[INVASION] Joining squad...')
     await joinBtn.click()
     await page.waitForLoadState('domcontentloaded')
     return true
@@ -237,7 +237,7 @@ export default class InvasionService {
     const refreshBtn = page.locator(this.selectors.refreshBtn).first()
     if (!(await refreshBtn.isVisible().catch(() => false))) return false
 
-    logger.info('[INVASION] Waiting for battle to start...')
+    userLogger.info(page, '[INVASION] Waiting for battle to start...')
     await page.waitForTimeout(this.config.refreshInterval)
 
     // Refresh the page
@@ -279,7 +279,7 @@ export default class InvasionService {
       return true
     }
 
-    logger.info('[INVASION] [Round 1] Attacking horde...')
+    userLogger.info(page, '[INVASION] [Round 1] Attacking horde...')
     await this.clickVisibleAttackButton(page)
     await page.waitForLoadState('domcontentloaded')
     return true
@@ -304,7 +304,7 @@ export default class InvasionService {
     if (!westVisible && !eastVisible) return false
 
     // Default to West (could be improved to parse wagon counts)
-    logger.info('[INVASION] Choosing direction: West')
+    userLogger.info(page, '[INVASION] Choosing direction: West')
     if (westVisible) {
       await westBtn.click()
     } else if (eastVisible) {
@@ -331,7 +331,7 @@ export default class InvasionService {
     const refreshBtn = page.locator(this.selectors.refreshBtn).first()
     if (!(await refreshBtn.isVisible().catch(() => false))) return false
 
-    logger.info('[INVASION] Waiting for wagon chase to start...')
+    userLogger.info(page, '[INVASION] Waiting for wagon chase to start...')
     await page.waitForTimeout(this.config.refreshInterval)
 
     await refreshBtn.click().catch(async () => {
@@ -362,7 +362,7 @@ export default class InvasionService {
       .isVisible()
       .catch(() => false)
     if (allCaptured) {
-      logger.info('[INVASION] [Round 2] All wagons captured!')
+      userLogger.info(page, '[INVASION] [Round 2] All wagons captured!')
       return false // Let collectReward handler take over
     }
 
@@ -373,7 +373,7 @@ export default class InvasionService {
       return true
     }
 
-    logger.info('[INVASION] [Round 2] Attacking wagon...')
+    userLogger.info(page, '[INVASION] [Round 2] Attacking wagon...')
     await this.clickVisibleAttackButton(page)
     await page.waitForLoadState('domcontentloaded')
     return true
@@ -383,7 +383,7 @@ export default class InvasionService {
     const collectBtn = page.locator(this.selectors.collectRewardBtn).first()
     if (!(await collectBtn.isVisible().catch(() => false))) return false
 
-    logger.info('[INVASION] Collecting reward...')
+    userLogger.info(page, '[INVASION] Collecting reward...')
     await collectBtn.click()
     await page.waitForLoadState('domcontentloaded')
     return true
@@ -405,7 +405,7 @@ export default class InvasionService {
 
     const joinBtn = page.locator(this.selectors.joinTreasuryBtn).first()
     if (await joinBtn.isVisible().catch(() => false)) {
-      logger.info('[INVASION] Joining Battle for Treasury...')
+      userLogger.info(page, '[INVASION] Joining Battle for Treasury...')
       await joinBtn.click()
       await page.waitForLoadState('domcontentloaded')
       return true
@@ -414,7 +414,7 @@ export default class InvasionService {
     // If no join button but timer visible, wait
     const refreshBtn = page.locator(this.selectors.refreshBtn).first()
     if (await refreshBtn.isVisible().catch(() => false)) {
-      logger.info('[INVASION] Waiting for Treasury Battle...')
+      userLogger.info(page, '[INVASION] Waiting for Treasury Battle...')
       await page.waitForTimeout(this.config.refreshInterval)
       await refreshBtn.click().catch(async () => {
         await page.goto(this.invasionUrl)
@@ -455,7 +455,7 @@ export default class InvasionService {
       return true
     }
 
-    logger.info('[INVASION] [Round 3] Attacking in Treasury Battle...')
+    userLogger.info(page, '[INVASION] [Round 3] Attacking in Treasury Battle...')
     await this.clickVisibleAttackButton(page)
     await page.waitForLoadState('domcontentloaded')
     return true

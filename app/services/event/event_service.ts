@@ -1,6 +1,6 @@
 import { BrowserContext, Page } from 'playwright'
 import { inject } from '@adonisjs/core'
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import ChristmasCollectionService from './christmas_collection_service.js'
 import ChristmasQuizService from './christmas_quiz_service.js'
 import { hasBattlePass } from '#types/interfaces/has_battle_pass'
@@ -31,15 +31,16 @@ export default class EventService {
   async run(context: BrowserContext): Promise<void> {
     const events: EventInterface[] = [this.christmasCollection, this.christmasQuiz]
 
-    logger.info(`[EventService] Checking ${events.length} registered event(s)...`)
+    userLogger.info(context, `[Event] Checking ${events.length} registered event(s)...`)
 
     const page = await context.newPage()
 
     try {
       // Get available events from homepage menu
       const availablePaths = await this.getAvailableEventsFromHomepage(page)
-      logger.info(
-        `[EventService] Found ${availablePaths.length} event(s) on homepage: ${availablePaths.join(', ')}`
+      userLogger.info(
+        page,
+        `[Event] Found ${availablePaths.length} event(s) on homepage: ${availablePaths.join(', ')}`
       )
 
       for (const event of events) {
@@ -47,20 +48,23 @@ export default class EventService {
         const isAvailable = availablePaths.includes(event.eventPath)
 
         if (!isAvailable) {
-          logger.info(`[EventService] ${event.eventPath} not on homepage, skipping`)
+          userLogger.info(page, `[Event] ${event.eventPath} not on homepage, skipping`)
           continue
         }
 
-        logger.info(`[EventService] Running: ${event.eventPath}`)
+        userLogger.info(page, `[Event] Running: ${event.eventPath}`)
         await event.run(context)
 
         if (hasBattlePass(event)) {
           const claimed = await event.claimBattlePassRewards(page)
-          logger.info(`[EventService] ${event.eventPath} battle pass: ${claimed} rewards claimed`)
+          userLogger.info(
+            page,
+            `[Event] ${event.eventPath} battle pass: ${claimed} rewards claimed`
+          )
         }
       }
 
-      logger.info(`[EventService] All events processed`)
+      userLogger.info(page, '[Event] All events processed')
     } finally {
       await page.close()
     }
@@ -80,7 +84,7 @@ export default class EventService {
 
       for (const event of events) {
         if (availablePaths.includes(event.eventPath) && event.prepare) {
-          logger.info(`[EventService] Preparing: ${event.eventPath}`)
+          userLogger.info(page, `[Event] Preparing: ${event.eventPath}`)
           await event.prepare(username)
         }
       }

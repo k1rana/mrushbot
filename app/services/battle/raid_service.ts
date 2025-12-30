@@ -1,4 +1,4 @@
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { BrowserContext, Page } from 'playwright'
 
 export default class RaidService {
@@ -19,7 +19,7 @@ export default class RaidService {
       // Start encounter loop
       await this.processEncounters(page)
     } catch (error) {
-      logger.error(`Error in RaidService: ${error}`)
+      userLogger.error(page, `[Raid] ${error}`)
     } finally {
       await page.close()
     }
@@ -32,11 +32,11 @@ export default class RaidService {
 
       if (isVisible) {
         const timerText = await ongoingRaid.innerText().catch(() => '')
-        logger.info(`Character is already in a raid. ${timerText}`)
+        userLogger.info(page, `[Raid] Already in raid. ${timerText}`)
         return true
       }
     } catch (error) {
-      logger.debug(`Error checking raid status: ${error}`)
+      userLogger.debug(page, `[Raid] Error checking status: ${error}`)
     }
 
     return false
@@ -57,7 +57,7 @@ export default class RaidService {
         .innerText()
         .catch(() => 'Unknown')
 
-      logger.info(`Starting raid: ${raidName}`)
+      userLogger.info(page, `[Raid] Starting raid: ${raidName}`)
       await lastRaid.click()
       await page.waitForLoadState('domcontentloaded')
 
@@ -65,7 +65,7 @@ export default class RaidService {
       await page.goto('https://mrush.net/travel')
       await page.waitForLoadState('domcontentloaded')
     } catch (error) {
-      logger.error(`Error selecting raid location: ${error}`)
+      userLogger.error(page, `[Raid] Error selecting location: ${error}`)
       throw error
     }
   }
@@ -75,7 +75,7 @@ export default class RaidService {
       const hasEncounter = await this.checkForEncounter(page)
 
       if (!hasEncounter) {
-        logger.info('No more encounters in raid.')
+        userLogger.info(page, '[Raid] No more encounters')
         break
       }
 
@@ -94,7 +94,7 @@ export default class RaidService {
       const encounterText = page.locator('span.lwhite.tdn').filter({ hasText: 'You encountered' })
       return (await encounterText.count()) > 0
     } catch (error) {
-      logger.debug(`Error checking for encounter: ${error}`)
+      userLogger.debug(page, `[Raid] Error checking encounter: ${error}`)
       return false
     }
   }
@@ -106,11 +106,11 @@ export default class RaidService {
       const text = await encounterText.innerText().catch(() => '')
 
       if (!text) {
-        logger.debug('No encounter text found')
+        userLogger.debug(page, '[Raid] No encounter text')
         return
       }
 
-      logger.info(`Encountered: ${text}`)
+      userLogger.info(page, `[Raid] Encountered: ${text}`)
 
       // Click the attack button
       const encounterAttackButton = page.locator(
@@ -121,10 +121,10 @@ export default class RaidService {
         await encounterAttackButton.click()
         await page.waitForLoadState('domcontentloaded')
       } else {
-        logger.error('Attack button not found for encounter')
+        userLogger.error(page, '[Raid] Attack button not found')
       }
     } catch (error) {
-      logger.error(`Error handling encounter: ${error}`)
+      userLogger.error(page, `[Raid] Error handling encounter: ${error}`)
       throw error
     }
   }
@@ -136,13 +136,13 @@ export default class RaidService {
       const canAttack = await this.tryAttack(page)
 
       if (!canAttack) {
-        logger.info(`  Battle finished after ${attackCount} attacks`)
+        userLogger.info(page, `[Raid] Battle finished after ${attackCount} attacks`)
         await this.logBattleResult(page)
         break
       }
 
       attackCount++
-      logger.info(`  Battle attack #${attackCount}`)
+      userLogger.info(page, `[Raid] Battle attack #${attackCount}`)
     }
   }
 
@@ -161,7 +161,7 @@ export default class RaidService {
 
       return true
     } catch (error) {
-      logger.debug(`Error during attack: ${error}`)
+      userLogger.debug(page, `[Raid] Error during attack: ${error}`)
       return false
     }
   }
@@ -179,7 +179,7 @@ export default class RaidService {
       }
 
       if (!isVisible) {
-        logger.debug('No battle result container found')
+        userLogger.debug(page, '[Raid] No battle result container')
         return
       }
 
@@ -200,9 +200,9 @@ export default class RaidService {
       const silver = silverMatch?.[1] ?? '0'
       const exp = expMatch?.[1] ?? '0'
 
-      logger.info(`  Result: ${resultText} | Rewards: ${silver} silver, ${exp} exp`)
+      userLogger.info(page, `[Raid] Result: ${resultText} | Rewards: ${silver} silver, ${exp} exp`)
     } catch (error) {
-      logger.debug(`Error logging battle result: ${error}`)
+      userLogger.debug(page, `[Raid] Error logging result: ${error}`)
     }
   }
 }

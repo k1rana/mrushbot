@@ -1,6 +1,6 @@
 import { type BrowserContext, type Page } from 'playwright'
 import { compose } from '@adonisjs/core/helpers'
-import logger from '@adonisjs/core/services/logger'
+import { userLogger } from '#services/utils/user_logger'
 import { type EventInterface } from '#types/interfaces/event_interface'
 import { HasBattlePass } from '#concerns/has_battle_pass'
 import BaseEventService from '#concerns/base_event_service'
@@ -27,7 +27,7 @@ export default class ChristmasCollectionService
    */
   async prepare(username: string): Promise<void> {
     await userConfig.set(username, 'coliseum.limitedByQuest', false)
-    logger.info(`[ChristmasCollection] Disabled coliseum quest limit for ${username}`)
+    userLogger.info(username, `[ChristmasCollection] Disabled coliseum quest limit`)
   }
 
   /**
@@ -39,7 +39,7 @@ export default class ChristmasCollectionService
     try {
       // Check if event is available
       if (!(await this.isAvailable(page))) {
-        logger.warn(`[ChristmasCollection] Event not available, skipping`)
+        userLogger.warn(page, '[ChristmasCollection] Event not available, skipping')
         return
       }
 
@@ -55,9 +55,9 @@ export default class ChristmasCollectionService
       // 4. Claim battle pass rewards (from mixin)
       await this.claimBattlePassRewards(page)
 
-      logger.info(`[ChristmasCollection] Automation completed`)
+      userLogger.info(page, '[ChristmasCollection] Automation completed')
     } catch (error) {
-      logger.error(`[ChristmasCollection] Error: ${error}`)
+      userLogger.error(page, `[ChristmasCollection] Error: ${error}`)
     } finally {
       await page.close()
     }
@@ -85,7 +85,7 @@ export default class ChristmasCollectionService
         if (isVisible) {
           await button.click()
           claimedCount++
-          logger.info(`[ChristmasCollection] Claimed task reward #${claimedCount}`)
+          userLogger.info(page, `[ChristmasCollection] Claimed task reward #${claimedCount}`)
           await page.waitForLoadState('domcontentloaded')
           break // Re-find buttons after page refresh
         }
@@ -97,7 +97,7 @@ export default class ChristmasCollectionService
       }
     }
 
-    logger.info(`[ChristmasCollection] Total task rewards claimed: ${claimedCount}`)
+    userLogger.info(page, `[ChristmasCollection] Total task rewards: ${claimedCount}`)
     return claimedCount
   }
 
@@ -126,7 +126,7 @@ export default class ChristmasCollectionService
         if (href && !href.includes('forGold')) {
           await freeChestButton.click()
           openedCount++
-          logger.info(`[ChristmasCollection] Opened free chest #${openedCount}`)
+          userLogger.info(page, `[ChristmasCollection] Opened free chest #${openedCount}`)
           await page.waitForLoadState('domcontentloaded')
           continue
         }
@@ -136,9 +136,9 @@ export default class ChristmasCollectionService
     }
 
     if (openedCount > 0) {
-      logger.info(`[ChristmasCollection] Total free chests opened: ${openedCount}`)
+      userLogger.info(page, `[ChristmasCollection] Total free chests: ${openedCount}`)
     } else {
-      logger.info(`[ChristmasCollection] No free chests available`)
+      userLogger.info(page, '[ChristmasCollection] No free chests available')
     }
     return openedCount
   }
@@ -166,7 +166,7 @@ export default class ChristmasCollectionService
         if (isVisible) {
           await button.click()
           claimedCount++
-          logger.info(`[ChristmasCollection] Claimed symbol task reward #${claimedCount}`)
+          userLogger.info(page, `[ChristmasCollection] Claimed symbol task #${claimedCount}`)
           await page.waitForLoadState('domcontentloaded')
 
           // After claim, there may be a "Great!" confirmation button, click it if present
@@ -187,7 +187,7 @@ export default class ChristmasCollectionService
     }
 
     if (claimedCount > 0) {
-      logger.info(`[ChristmasCollection] Total symbol task rewards claimed: ${claimedCount}`)
+      userLogger.info(page, `[ChristmasCollection] Total symbol tasks: ${claimedCount}`)
     }
     return claimedCount
   }
